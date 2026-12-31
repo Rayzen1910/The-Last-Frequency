@@ -1,0 +1,20 @@
+{
+  "taskId": "1.1",
+  "required_gates": [],
+  "gates": {},
+  "test_engineer_exempt": false,
+  "planId": "default-The_Last_Frequency___Core_Foundation",
+  "planIdentityHash": "f2c52d18f3065733c360bd4950c8c0ab5fc329624c4058b9050c26d78587b580",
+  "workflow": {
+    "schema": "exact-task-v1",
+    "generation": 0,
+    "state": "idle",
+    "retryCount": 0,
+    "retryHistory": [],
+    "retryEpoch": 0,
+    "lastOutcome": "dispatch_attempted",
+    "lastTransitionId": "coder:call_c15face9b96645d09754c169",
+    "openCoderDispatchId": "coder:call_c15face9b96645d09754c169",
+    "updatedAt": "2026-12-31T04:41:35.660Z"
+  }
+}

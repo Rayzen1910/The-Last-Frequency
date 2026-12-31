@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "bindingId": "66fd1009-04a4-47b2-b7ab-8bc17a52ee6e",
+  "generationId": "760a5be9-03cd-4e8e-84dd-62361560981b",
+  "revision": 1,
+  "lifecycleState": "live",
+  "workspaceIdentity": "d:/projects/the last frequency",
+  "planId": "default-The_Last_Frequency___Core_Foundation",
+  "planStructureHash": "b49cc62b38abee96efedfb161accfaaedab90d9eb00249392cb2270d68f61165",
+  "taskId": "1.1",
+  "ownerSessionId": "ses_d35a0b02affdGQ9Rrw9HathmIj",
+  "ownerMessageId": "msg_2ca66e942001P6avTCHvV7rL12",
+  "activation": "declaration",
+  "source": "declare_scope",
+  "files": [
+    ".gitignore",
+    "package-lock.json",
+    "package.json",
+    "playwright.config.ts",
+    "vite.config.ts"
+  ],
+  "declaredAt": 1798692076744,
+  "updatedAt": 1798692076744,
+  "leaseStartedAt": 1798692076744,
+  "expiresAt": 1798695676744
+}

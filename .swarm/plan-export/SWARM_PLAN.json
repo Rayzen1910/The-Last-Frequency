@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0.0",
+  "title": "The Last Frequency — Core Foundation",
+  "swarm": "default",
+  "current_phase": 1,
+  "phases": [
+    {
+      "id": 1,
+      "name": "Project scaffold and engine-agnostic core",
+      "status": "pending",
+      "tasks": [
+        {
+          "id": "1.1",
+          "phase": 1,
+          "status": "pending",
+          "size": "small",
+          "description": "Scaffold Vite + TypeScript strict + Vitest + Playwright config: package.json (name/private/type module, scripts dev/build/preview/test/test:e2e/typecheck, deps three + three-mesh-bvh + postprocessing + howler and devDeps vite/typescript/vitest/@playwright/test/@types/three per user-approved install list), vite.config.ts (library-mode build whose entries are the two core files, plus vitest test config), playwright.config.ts, .gitignore (node_modules, dist, .env). NOTE: tsconfig.json is verifier-owned config blocked for every agent role (#3120) and is created by the human user; it is intentionally outside agent files_touched.",
+          "depends": [],
+          "acceptance": "Config files exist; approved dependencies are installed (package-lock.json generated); package.json scripts include dev/build/preview/test/test:e2e/typecheck; .gitignore ignores node_modules, dist, .env. tsconfig.json (user-created) is strict with no any. `vite build` is verified after 1.2/1.3 provide the configured lib entry files.",
+          "files_touched": [
+            ".gitignore",
+            "package-lock.json",
+            "package.json",
+            "playwright.config.ts",
+            "vite.config.ts"
+          ]
+        },
+        {
+          "id": "1.2",
+          "phase": 1,
+          "status": "pending",
+          "size": "small",
+          "description": "Implement typed EventBus in src/core/EventBus.ts with GameEventMap for SOUND_EMITTED, PLAYER_STATE_CHANGED, MENTAL_ZONE_CHANGED, INTERACTABLE_USED, PUZZLE_SOLVED, DIFFICULTY_UPDATED and safe on/off/emit/clear APIs returning an idempotent unsubscribe",
+          "depends": [
+            "1.1"
+          ],
+          "acceptance": "EventBus compiles under strict TS with zero `any`, has zero `three` imports, delivers typed payloads per event, and handles unsubscribe (including during emit) safely.",
+          "files_touched": [
+            "src/core/EventBus.ts"
+          ]
+        },
+        {
+          "id": "1.3",
+          "phase": 1,
+          "status": "pending",
+          "size": "small",
+          "description": "Implement fixed-timestep GameLoop in src/core/GameLoop.ts with a delta accumulator, max-frame-delta clamp, max-substep cap, interpolation alpha, and injectable scheduler",
+          "depends": [
+            "1.1"
+          ],
+          "acceptance": "GameLoop advances fixed steps from a clamped frame delta, caps substeps, exposes interpolation alpha, has zero `three` imports, and compiles under strict TS with zero `any`.",
+          "files_touched": [
+            "src/core/GameLoop.ts"
+          ]
+        },
+        {
+          "id": "1.4",
+          "phase": 1,
+          "status": "pending",
+          "size": "small",
+          "description": "Add Vitest unit tests in src/tests/unit/core.test.ts covering EventBus unsubscribe safety, typed payload delivery, and GameLoop clamped delta spikes; then run the final checks npm test, npx tsc --noEmit, npm run build",
+          "depends": [
+            "1.2",
+            "1.3"
+          ],
+          "acceptance": "Vitest unit tests pass for unsubscribe safety, typed payloads, and clamped delta spikes; `npm test`, `npx tsc --noEmit`, and `npm run build` all pass.",
+          "files_touched": [
+            "src/tests/unit/core.test.ts"
+          ]
+        }
+      ]
+    }
+  ],
+  "migration_status": "native",
+  "execution_profile": {
+    "parallelization_enabled": true,
+    "max_concurrent_tasks": 10,
+    "council_parallel": true,
+    "locked": false,
+    "auto_proceed": false,
+    "commit_after_each_completed_task": false,
+    "planning_profile": "balanced"
+  }
+}

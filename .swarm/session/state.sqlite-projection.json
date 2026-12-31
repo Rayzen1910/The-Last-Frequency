@@ -1,0 +1,665 @@
+{
+  "version": 3,
+  "writtenAt": 1798692297305,
+  "workflowSchema": "exact-task-v1",
+  "toolAggregates": {
+    "approve_plan_critic": {
+      "tool": "approve_plan_critic",
+      "count": 1,
+      "successCount": 1,
+      "failureCount": 0,
+      "totalDuration": 37
+    },
+    "declare_scope": {
+      "tool": "declare_scope",
+      "count": 13,
+      "successCount": 13,
+      "failureCount": 0,
+      "totalDuration": 385
+    },
+    "edit": {
+      "tool": "edit",
+      "count": 2,
+      "successCount": 2,
+      "failureCount": 0,
+      "totalDuration": 147
+    },
+    "execute": {
+      "tool": "execute",
+      "count": 40,
+      "successCount": 40,
+      "failureCount": 0,
+      "totalDuration": 7336
+    },
+    "get_approved_plan": {
+      "tool": "get_approved_plan",
+      "count": 5,
+      "successCount": 5,
+      "failureCount": 0,
+      "totalDuration": 110
+    },
+    "get_qa_gate_profile": {
+      "tool": "get_qa_gate_profile",
+      "count": 2,
+      "successCount": 2,
+      "failureCount": 0,
+      "totalDuration": 8
+    },
+    "glob": {
+      "tool": "glob",
+      "count": 29,
+      "successCount": 29,
+      "failureCount": 0,
+      "totalDuration": 3715
+    },
+    "grep": {
+      "tool": "grep",
+      "count": 58,
+      "successCount": 58,
+      "failureCount": 0,
+      "totalDuration": 6014
+    },
+    "pre_check_batch": {
+      "tool": "pre_check_batch",
+      "count": 1,
+      "successCount": 1,
+      "failureCount": 0,
+      "totalDuration": 185
+    },
+    "read": {
+      "tool": "read",
+      "count": 182,
+      "successCount": 182,
+      "failureCount": 0,
+      "totalDuration": 10564
+    },
+    "repo_map": {
+      "tool": "repo_map",
+      "count": 7,
+      "successCount": 7,
+      "failureCount": 0,
+      "totalDuration": 123
+    },
+    "save_plan": {
+      "tool": "save_plan",
+      "count": 6,
+      "successCount": 6,
+      "failureCount": 0,
+      "totalDuration": 806
+    },
+    "search": {
+      "tool": "search",
+      "count": 2,
+      "successCount": 2,
+      "failureCount": 0,
+      "totalDuration": 4
+    },
+    "shell": {
+      "tool": "shell",
+      "count": 59,
+      "successCount": 59,
+      "failureCount": 0,
+      "totalDuration": 130868
+    },
+    "skill": {
+      "tool": "skill",
+      "count": 2,
+      "successCount": 2,
+      "failureCount": 0,
+      "totalDuration": 91
+    },
+    "syntax_check": {
+      "tool": "syntax_check",
+      "count": 1,
+      "successCount": 1,
+      "failureCount": 0,
+      "totalDuration": 39
+    },
+    "task": {
+      "tool": "task",
+      "count": 7,
+      "successCount": 7,
+      "failureCount": 0,
+      "totalDuration": 2530
+    },
+    "write": {
+      "tool": "write",
+      "count": 5,
+      "successCount": 5,
+      "failureCount": 0,
+      "totalDuration": 223
+    }
+  },
+  "activeAgent": {
+    "ses_d3598b8a6ffetP38mBNjUwEFCJ": "coder",
+    "ses_d359c650bffeOG5O0hZqJavGsr": "critic",
+    "ses_d359e6b96ffe2qUXXRKcTzAB18": "critic",
+    "ses_d359ecc61ffeHWYBl8IZqDnPIX": "curator_init",
+    "ses_d35a0b02affdGQ9Rrw9HathmIj": "architect",
+    "ses_d35a1b05effeZxrGcNIqqI0hkM": "architect"
+  },
+  "delegationChains": {},
+  "agentSessions": {
+    "ses_d3598b8a6ffetP38mBNjUwEFCJ": {
+      "agentName": "coder",
+      "lastToolCallTime": 1798692107166,
+      "lastAgentEventTime": 1798692107167,
+      "delegationActive": false,
+      "activeInvocationId": 1,
+      "lastInvocationIdByAgent": {
+        "architect": 1,
+        "coder": 1
+      },
+      "windows": {
+        "coder:1": {
+          "id": 1,
+          "agentName": "coder",
+          "startedAtMs": 1798692104143,
+          "toolCalls": 8,
+          "consecutiveErrors": 0,
+          "hardLimitHit": false,
+          "lastSuccessTimeMs": 1798692106869,
+          "recentToolCalls": [
+            {
+              "tool": "write",
+              "argsHash": 16303766516816597000,
+              "timestamp": 1798692104167
+            },
+            {
+              "tool": "write",
+              "argsHash": 8639377759402285000,
+              "timestamp": 1798692104176
+            },
+            {
+              "tool": "write",
+              "argsHash": 14957080593408918000,
+              "timestamp": 1798692104241
+            },
+            {
+              "tool": "write",
+              "argsHash": 14332588355499690000,
+              "timestamp": 1798692104250
+            },
+            {
+              "tool": "read",
+              "argsHash": 10779117103670899000,
+              "timestamp": 1798692106773
+            },
+            {
+              "tool": "read",
+              "argsHash": 12998851805292853000,
+              "timestamp": 1798692106785
+            },
+            {
+              "tool": "read",
+              "argsHash": 11830567446828184000,
+              "timestamp": 1798692106786
+            },
+            {
+              "tool": "read",
+              "argsHash": 6998729627376222000,
+              "timestamp": 1798692106786
+            }
+          ],
+          "warningIssued": false,
+          "warningReason": "",
+          "transientRetryCount": 0
+        }
+      },
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": "1.1",
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {
+        "1.1": "idle",
+        "1.2": "idle",
+        "1.3": "idle",
+        "1.4": "idle"
+      },
+      "scopeViolationDetected": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "43406dfb8250"
+    },
+    "ses_d359c650bffeOG5O0hZqJavGsr": {
+      "agentName": "critic",
+      "lastToolCallTime": 1798691878437,
+      "lastAgentEventTime": 1798691878437,
+      "delegationActive": false,
+      "activeInvocationId": 1,
+      "lastInvocationIdByAgent": {
+        "architect": 1,
+        "critic": 1
+      },
+      "windows": {
+        "critic:1": {
+          "id": 1,
+          "agentName": "critic",
+          "startedAtMs": 1798691868821,
+          "toolCalls": 10,
+          "consecutiveErrors": 0,
+          "hardLimitHit": false,
+          "lastSuccessTimeMs": 1798691878293,
+          "recentToolCalls": [
+            {
+              "tool": "glob",
+              "argsHash": 11009945500107581000,
+              "timestamp": 1798691868830
+            },
+            {
+              "tool": "glob",
+              "argsHash": 8603804104272269000,
+              "timestamp": 1798691868830
+            },
+            {
+              "tool": "glob",
+              "argsHash": 1346917126277423900,
+              "timestamp": 1798691868878
+            },
+            {
+              "tool": "execute",
+              "argsHash": 11938019933971456000,
+              "timestamp": 1798691868878
+            },
+            {
+              "tool": "get_approved_plan",
+              "argsHash": 1562890714398601000,
+              "timestamp": 1798691868937
+            },
+            {
+              "tool": "execute",
+              "argsHash": 9300652585285110000,
+              "timestamp": 1798691877346
+            },
+            {
+              "tool": "shell",
+              "argsHash": 105764829775019570,
+              "timestamp": 1798691877349
+            },
+            {
+              "tool": "grep",
+              "argsHash": 1604632963436299500,
+              "timestamp": 1798691877379
+            },
+            {
+              "tool": "grep",
+              "argsHash": 11013861927110846000,
+              "timestamp": 1798691877379
+            },
+            {
+              "tool": "repo_map",
+              "argsHash": 17221807274893453000,
+              "timestamp": 1798691877386
+            }
+          ],
+          "warningIssued": false,
+          "warningReason": "",
+          "transientRetryCount": 0
+        }
+      },
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {
+        "1.1": "idle",
+        "1.2": "idle",
+        "1.3": "idle",
+        "1.4": "idle"
+      },
+      "scopeViolationDetected": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "43406dfb8250"
+    },
+    "ses_d359e6b96ffe2qUXXRKcTzAB18": {
+      "agentName": "critic",
+      "lastToolCallTime": 1798691775984,
+      "lastAgentEventTime": 1798691775984,
+      "delegationActive": false,
+      "activeInvocationId": 1,
+      "lastInvocationIdByAgent": {
+        "architect": 1,
+        "critic": 1
+      },
+      "windows": {
+        "critic:1": {
+          "id": 1,
+          "agentName": "critic",
+          "startedAtMs": 1798691733133,
+          "toolCalls": 16,
+          "consecutiveErrors": 1,
+          "hardLimitHit": false,
+          "lastSuccessTimeMs": 1798691762210,
+          "recentToolCalls": [
+            {
+              "tool": "glob",
+              "argsHash": 1025647734215666200,
+              "timestamp": 1798691733153
+            },
+            {
+              "tool": "glob",
+              "argsHash": 7077666603744669000,
+              "timestamp": 1798691733155
+            },
+            {
+              "tool": "read",
+              "argsHash": 8160509282224495000,
+              "timestamp": 1798691733190
+            },
+            {
+              "tool": "read",
+              "argsHash": 13272721081455690000,
+              "timestamp": 1798691733190
+            },
+            {
+              "tool": "read",
+              "argsHash": 8442533890686199000,
+              "timestamp": 1798691733190
+            },
+            {
+              "tool": "execute",
+              "argsHash": 10616784535625974000,
+              "timestamp": 1798691746320
+            },
+            {
+              "tool": "shell",
+              "argsHash": 3619205935799745500,
+              "timestamp": 1798691746323
+            },
+            {
+              "tool": "get_approved_plan",
+              "argsHash": 1562890714398601000,
+              "timestamp": 1798691746361
+            },
+            {
+              "tool": "glob",
+              "argsHash": 11085445892747366000,
+              "timestamp": 1798691756985
+            },
+            {
+              "tool": "shell",
+              "argsHash": 13574615023995787000,
+              "timestamp": 1798691756987
+            },
+            {
+              "tool": "glob",
+              "argsHash": 7006651759383760000,
+              "timestamp": 1798691757016
+            },
+            {
+              "tool": "glob",
+              "argsHash": 421304937271953700,
+              "timestamp": 1798691757016
+            },
+            {
+              "tool": "shell",
+              "argsHash": 16324269856215734000,
+              "timestamp": 1798691760970
+            },
+            {
+              "tool": "shell",
+              "argsHash": 10986958736920240000,
+              "timestamp": 1798691760970
+            },
+            {
+              "tool": "shell",
+              "argsHash": 5697132838391999000,
+              "timestamp": 1798691761020
+            },
+            {
+              "tool": "shell",
+              "argsHash": 17111165784110873000,
+              "timestamp": 1798691774731
+            }
+          ],
+          "warningIssued": false,
+          "warningReason": "",
+          "transientRetryCount": 0
+        }
+      },
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {
+        "1.1": "idle",
+        "1.2": "idle",
+        "1.3": "idle",
+        "1.4": "idle"
+      },
+      "scopeViolationDetected": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "43406dfb8250"
+    },
+    "ses_d359ecc61ffeHWYBl8IZqDnPIX": {
+      "agentName": "curator_init",
+      "lastToolCallTime": 1798691698241,
+      "lastAgentEventTime": 1798691698242,
+      "delegationActive": false,
+      "activeInvocationId": 1,
+      "lastInvocationIdByAgent": {
+        "architect": 1
+      },
+      "windows": {},
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {
+        "1.1": "idle",
+        "1.2": "idle",
+        "1.3": "idle",
+        "1.4": "idle"
+      },
+      "scopeViolationDetected": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "43406dfb8250"
+    },
+    "ses_d35a0b02affdGQ9Rrw9HathmIj": {
+      "agentName": "architect",
+      "lastToolCallTime": 1798692297303,
+      "lastAgentEventTime": 1798692297302,
+      "delegationActive": false,
+      "activeInvocationId": 5,
+      "lastInvocationIdByAgent": {
+        "architect": 5
+      },
+      "windows": {},
+      "lastCompactionHint": 150,
+      "architectWriteCount": 1,
+      "lastCoderDelegationTaskId": "1.1",
+      "currentTaskId": "1.1",
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {
+        "1.1": [
+          "syntax_check",
+          "pre_check_batch"
+        ]
+      },
+      "reviewerCallCount": {},
+      "lastGateFailure": {
+        "tool": "syntax_check",
+        "taskId": "1.1",
+        "timestamp": 1798692219720
+      },
+      "partialGateWarningsIssuedForTask": [
+        "ses_d35a0b02affdGQ9Rrw9HathmIj:unknown",
+        "1.1"
+      ],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 1,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [
+        "critic"
+      ],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {
+        "1.1": "idle",
+        "1.2": "idle",
+        "1.3": "idle",
+        "1.4": "idle"
+      },
+      "modifiedFilesByTask": {
+        "ses_d35a0b02affdGQ9Rrw9HathmIj:unknown": []
+      },
+      "scopeViolationDetected": false,
+      "coderRevisions": 1,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "maxConcurrencyOverride": 1,
+      "cachedCohortId": "43406dfb8250"
+    },
+    "ses_d35a1b05effeZxrGcNIqqI0hkM": {
+      "agentName": "architect",
+      "lastToolCallTime": 1798691512316,
+      "lastAgentEventTime": 1798691508962,
+      "delegationActive": false,
+      "activeInvocationId": 1,
+      "lastInvocationIdByAgent": {
+        "architect": 1
+      },
+      "windows": {},
+      "lastCompactionHint": 0,
+      "architectWriteCount": 0,
+      "lastCoderDelegationTaskId": null,
+      "currentTaskId": null,
+      "turboMode": false,
+      "leanTurboActive": false,
+      "epicModeActive": false,
+      "gateLog": {},
+      "reviewerCallCount": {},
+      "lastGateFailure": null,
+      "partialGateWarningsIssuedForTask": [
+        "ses_d35a1b05effeZxrGcNIqqI0hkM:unknown"
+      ],
+      "completionGateWarnedForTask": [],
+      "selfFixAttempted": false,
+      "selfCodingWarnedAtCount": 0,
+      "catastrophicPhaseWarnings": [],
+      "lastPhaseCompleteTimestamp": 0,
+      "lastPhaseCompletePhase": 0,
+      "phaseAgentsDispatched": [],
+      "lastCompletedPhaseAgentsDispatched": [],
+      "qaSkipCount": 0,
+      "qaSkipTaskIds": [],
+      "pendingAdvisoryMessages": [],
+      "taskWorkflowStates": {},
+      "scopeViolationDetected": false,
+      "coderRevisions": 0,
+      "revisionLimitHit": false,
+      "fullAutoMode": false,
+      "fullAutoInteractionCount": 0,
+      "fullAutoDeadlockCount": 0,
+      "fullAutoLastQuestionHash": null,
+      "sessionRehydratedAt": 0,
+      "cachedCohortId": "43406dfb8250"
+    }
+  }
+}

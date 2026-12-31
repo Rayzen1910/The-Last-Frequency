@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "schemaVersion": 1,
+      "state": "OWNER_PUBLISHED",
+      "callID": "call_c15face9b96645d09754c169",
+      "parentSessionId": "ses_d35a0b02affdGQ9Rrw9HathmIj",
+      "worktreeSessionId": "ses_d35a0b02affdGQ9Rrw9HathmIj",
+      "taskId": "1.1",
+      "reservationId": "bgcr1:8055b942239981f3432a02e4f505f7a116b3b8b256d22d5e75ba80f33f9e3ef4",
+      "generation": 1,
+      "branchName": "swarm/lane/ses_d35a0b02affdGQ9Rrw9HathmIj/1.1",
+      "recordedAt": 1798692095105
+    },
+    {
+      "schemaVersion": 1,
+      "state": "OWNER_REMOVED",
+      "callID": "call_c15face9b96645d09754c169",
+      "parentSessionId": "ses_d35a0b02affdGQ9Rrw9HathmIj",
+      "worktreeSessionId": "ses_d35a0b02affdGQ9Rrw9HathmIj",
+      "taskId": "1.1",
+      "reservationId": "bgcr1:8055b942239981f3432a02e4f505f7a116b3b8b256d22d5e75ba80f33f9e3ef4",
+      "generation": 1,
+      "branchName": "swarm/lane/ses_d35a0b02affdGQ9Rrw9HathmIj/1.1",
+      "recordedAt": 1798692095364
+    }
+  ]
+}

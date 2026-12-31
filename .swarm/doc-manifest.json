@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "scanned_at": "2026-12-31T04:31:52.317Z",
+  "files": [
+    {
+      "path": "ARCHITECTURE.md",
+      "title": "ARCHITECTURE.md - THE LAST FREQUENCY",
+      "summary": "Logika inti tidak boleh mengimpor `three` secara langsung (kecuali adapter/controller rendering tipis). Alur satu tick game: 1. `InputManager` membaca keyboard/mouse -> membentuk command ternormali...",
+      "lines": 42,
+      "mtime": 1798691258529.5576
+    }
+  ]
+}
