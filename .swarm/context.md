@@ -19,19 +19,19 @@ Swarm: default
 
 | Tool | Calls | Success | Failed | Avg Duration |
 |------|-------|---------|--------|--------------|
-| read | 193 | 193 | 0 | 58ms |
-| shell | 78 | 78 | 0 | 2044ms |
-| grep | 58 | 58 | 0 | 104ms |
+| read | 196 | 196 | 0 | 58ms |
+| shell | 90 | 90 | 0 | 2083ms |
+| grep | 60 | 60 | 0 | 104ms |
 | execute | 43 | 43 | 0 | 180ms |
 | glob | 29 | 29 | 0 | 128ms |
-| write | 13 | 13 | 0 | 24ms |
+| write | 16 | 16 | 0 | 23ms |
 | declare_scope | 13 | 13 | 0 | 30ms |
 | repo_map | 7 | 7 | 0 | 18ms |
 | task | 7 | 7 | 0 | 361ms |
 | save_plan | 6 | 6 | 0 | 134ms |
 | search | 6 | 6 | 0 | 9ms |
 | get_approved_plan | 5 | 5 | 0 | 22ms |
-| edit | 4 | 4 | 0 | 75ms |
+| edit | 5 | 5 | 0 | 75ms |
 | skill | 2 | 2 | 0 | 46ms |
 | get_qa_gate_profile | 2 | 2 | 0 | 4ms |
 | approve_plan_critic | 1 | 1 | 0 | 37ms |

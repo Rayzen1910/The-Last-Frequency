@@ -1,4 +1,4 @@
-{"v":1,"type":"swarm-shell-audit-manifest","schemaVersion":1,"folded":{"totalDecisions":0,"byType":{},"corrupt":0,"dropped":0,"oldestTimestamp":null,"newestTimestamp":null},"updatedAt":"2026-12-31T04:51:25.521Z"}
+{"v":1,"type":"swarm-shell-audit-manifest","schemaVersion":1,"folded":{"totalDecisions":0,"byType":{},"corrupt":0,"dropped":0,"oldestTimestamp":null,"newestTimestamp":null},"updatedAt":"2026-12-31T04:58:53.569Z"}
 {"ts":"2026-12-31T04:33:04.251Z","sessionID":"ses_d35a0b02affdGQ9Rrw9HathmIj","agent":"architect","tool":"shell","command":"node -v; npm -v; git --version; git remote -v 2>$null; git status --short 2>$null"}
 {"type":"scope_violation","ts":"2026-12-31T04:33:04.350Z","sessionID":"ses_d35a0b02affdGQ9Rrw9HathmIj","agent":"architect","tool":"shell","path":"to","declaredScope":"","resolvedScope":"","action":"bash","operator":">"}
 {"ts":"2026-12-31T04:33:06.552Z","sessionID":"ses_d35a0b02affdGQ9Rrw9HathmIj","agent":"architect","tool":"shell","command":"node -v; npm -v; git --version; git remote -v; git status --short"}
@@ -65,3 +65,17 @@
 {"ts":"2026-12-31T04:55:06.801Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"npm run build"}
 {"ts":"2026-12-31T04:55:06.824Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"git branch --show-current; git status --short"}
 {"ts":"2026-12-31T04:55:14.334Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"git add -A"}
+{"ts":"2026-12-31T04:55:19.308Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"git commit -m \"feat(world): add resource registry, bvh collision, and ots camera\""}
+{"ts":"2026-12-31T04:55:26.493Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"git push origin main"}
+{"ts":"2026-12-31T04:55:37.798Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"git rev-parse HEAD; git status -sb; git log --oneline -2"}
+{"ts":"2026-12-31T04:56:42.717Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"git status --short; git log --oneline -3; Get-ChildItem -Force -Filter 'tsconfig*' | Select-Object -ExpandProperty Name; Get-ChildItem -Recurse -File src | Select-Object -ExpandProperty FullName"}
+{"type":"file_write","ts":"2026-12-31T04:57:38.925Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"write","path":"D:\\Projects\\The Last Frequency\\tsconfig.json","reason":"AUTHORITY_VERIFIER_CONFIG: Path blocked: Path blocked (glob **/tsconfig*.json): verifier-owned configuration in the config zone is protected for every agent role (#3120) [agent=architect; path=tsconfig.json]","resolvedScope":""}
+{"ts":"2026-12-31T04:58:16.488Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"npx vitest run src/tests/unit/core.test.ts"}
+{"ts":"2026-12-31T04:58:42.722Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"npx vitest run src/tests/unit/core.test.ts"}
+{"ts":"2026-12-31T04:58:53.398Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"npm run build"}
+{"ts":"2026-12-31T04:58:53.406Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"npx tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM,DOM.Iterable --skipLibCheck src/core/EventBus.ts src/core/GameLoop.ts src/world/ResourceRegistry.ts src/world/LevelManager.ts src/player/PlayerStateMachine.ts src/player/PlayerController.ts src/player/CameraController.ts src/tests/unit/core.test.ts src/tests/unit/playerStateMachine.test.ts src/tests/unit/resourceRegistry.test.ts src/tests/unit/levelManager.test.ts vite.config.ts"}
+{"ts":"2026-12-31T04:59:01.200Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"npx tsc --noEmit"}
+{"ts":"2026-12-31T04:59:01.206Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"npx vitest run src/tests/unit/playerStateMachine.test.ts"}
+{"ts":"2026-12-31T04:59:01.324Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"npx vitest run src/tests/unit/resourceRegistry.test.ts"}
+{"ts":"2026-12-31T04:59:01.364Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"npx vitest run src/tests/unit/levelManager.test.ts"}
+{"ts":"2026-12-31T04:59:16.938Z","sessionID":"ses_d359359f3ffd0ZpNxU9bMt2Lcx","agent":"architect","tool":"shell","command":"git add -A"}
