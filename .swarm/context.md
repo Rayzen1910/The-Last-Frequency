@@ -19,21 +19,21 @@ Swarm: default
 
 | Tool | Calls | Success | Failed | Avg Duration |
 |------|-------|---------|--------|--------------|
-| read | 178 | 178 | 0 | 59ms |
+| read | 193 | 193 | 0 | 58ms |
+| shell | 78 | 78 | 0 | 2044ms |
 | grep | 58 | 58 | 0 | 104ms |
-| shell | 58 | 58 | 0 | 2247ms |
-| execute | 35 | 35 | 0 | 207ms |
-| glob | 26 | 26 | 0 | 132ms |
+| execute | 43 | 43 | 0 | 180ms |
+| glob | 29 | 29 | 0 | 128ms |
+| write | 13 | 13 | 0 | 24ms |
 | declare_scope | 13 | 13 | 0 | 30ms |
 | repo_map | 7 | 7 | 0 | 18ms |
 | task | 7 | 7 | 0 | 361ms |
 | save_plan | 6 | 6 | 0 | 134ms |
+| search | 6 | 6 | 0 | 9ms |
 | get_approved_plan | 5 | 5 | 0 | 22ms |
-| write | 5 | 5 | 0 | 45ms |
-| search | 2 | 2 | 0 | 2ms |
+| edit | 4 | 4 | 0 | 75ms |
 | skill | 2 | 2 | 0 | 46ms |
 | get_qa_gate_profile | 2 | 2 | 0 | 4ms |
-| edit | 2 | 2 | 0 | 74ms |
 | approve_plan_critic | 1 | 1 | 0 | 37ms |
 | syntax_check | 1 | 1 | 0 | 39ms |
 | pre_check_batch | 1 | 1 | 0 | 185ms |
