@@ -54,6 +54,24 @@ export class AudioManager {
     }
   }
 
+  setListenerOrientation(
+    forward: { readonly x: number; readonly y: number; readonly z: number },
+    up: { readonly x: number; readonly y: number; readonly z: number },
+  ): void {
+    const listener = this.context?.listener;
+    if (!listener) return;
+    if (listener.forwardX) {
+      listener.forwardX.value = forward.x;
+      listener.forwardY.value = forward.y;
+      listener.forwardZ.value = forward.z;
+      listener.upX.value = up.x;
+      listener.upY.value = up.y;
+      listener.upZ.value = up.z;
+    } else {
+      listener.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z);
+    }
+  }
+
   playTone(
     frequency: number,
     category: AudioCategory,

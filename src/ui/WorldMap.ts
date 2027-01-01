@@ -1,46 +1,37 @@
 import {
-  AREA_LAYOUTS,
-  WORLD_LANDMARKS,
-  WORLD_ROADS,
-  WORLD_BOUNDS,
-  areaPolygon,
-  type WorldPoint,
-} from '../world/AreaLayout';
+  MAP_ASPECT,
+  MAP_SIZE,
+  clampMapViewBox,
+  createWorldMapModel,
+  panMapViewBox,
+  projectWorldPoint,
+  zoomMapViewBox,
+  type MapViewBox,
+  type WorldMapState,
+} from './MapGeometry';
+import { AREA_LAYOUTS, type WorldPoint } from '../world/AreaLayout';
 import type { GameArea } from '../gameplay/SaveGame';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const MAP_WIDTH = 640;
-const MAP_HEIGHT = 440;
-
-export interface WorldMapState {
-  readonly player: WorldPoint;
-  readonly objective: WorldPoint | null;
-  readonly discoveredAreas: ReadonlySet<GameArea>;
-  readonly discoveredLandmarks: ReadonlySet<string>;
-}
 
 export interface WorldMapLabels {
   readonly areaName: (area: GameArea) => string;
   readonly landmarkName: (id: string, defaultName: string) => string;
+  readonly explored: string;
+  readonly undiscovered: string;
   readonly player: string;
   readonly objective: string;
+  readonly optional: string;
+  readonly safeRoom: string;
+  readonly locked: string;
+  readonly landmark: string;
+  readonly road: string;
+  readonly trail: string;
+  readonly building: string;
   readonly dragHint: string;
   readonly zoomHint: string;
   readonly noDiscoveries: string;
-}
-
-interface ViewBox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-function mapCoordinates(point: WorldPoint): WorldPoint {
-  return {
-    x: (point.x - WORLD_BOUNDS.minX) / (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * MAP_WIDTH,
-    z: (point.z - WORLD_BOUNDS.minZ) / (WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ) * MAP_HEIGHT,
-  };
+  readonly locationDetails: string;
 }
 
 function svgElement<K extends keyof SVGElementTagNameMap>(
@@ -55,11 +46,13 @@ function svgElement<K extends keyof SVGElementTagNameMap>(
 export class WorldMapView {
   private readonly svg: SVGSVGElement;
   private readonly locations: HTMLUListElement;
+  private readonly regions: HTMLUListElement;
+  private readonly details: HTMLElement;
   private readonly instructions: HTMLElement;
   private readonly transform: SVGGElement;
   private readonly playerMarker: SVGCircleElement;
   private readonly objectiveMarker: SVGCircleElement;
-  private viewBox: ViewBox = { x: 0, y: 0, width: MAP_WIDTH, height: MAP_HEIGHT };
+  private viewBox: MapViewBox = { x: 0, y: 0, width: MAP_SIZE.width, height: MAP_SIZE.height };
   private pointer: { id: number; x: number; y: number } | null = null;
   private labels: WorldMapLabels | null = null;
 
@@ -67,10 +60,14 @@ export class WorldMapView {
     private readonly dialog: HTMLDialogElement,
     svg: SVGSVGElement,
     locations: HTMLUListElement,
+    regions: HTMLUListElement,
+    details: HTMLElement,
     instructions: HTMLElement,
   ) {
     this.svg = svg;
     this.locations = locations;
+    this.regions = regions;
+    this.details = details;
     this.instructions = instructions;
     this.transform = svgElement('g', { 'data-map-transform': '' });
     this.playerMarker = svgElement('circle', {
@@ -90,7 +87,7 @@ export class WorldMapView {
       visibility: 'hidden',
     });
     this.svg.append(this.transform, this.objectiveMarker, this.playerMarker);
-    this.svg.setAttribute('viewBox', `0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`);
+    this.svg.setAttribute('viewBox', `0 0 ${MAP_SIZE.width} ${MAP_SIZE.height}`);
     this.attachPanAndZoom();
   }
 
@@ -111,11 +108,11 @@ export class WorldMapView {
   }
 
   updatePlayer(position: WorldPoint, objective: WorldPoint | null): void {
-    const player = mapCoordinates(position);
+    const player = projectWorldPoint(position);
     this.playerMarker.setAttribute('cx', String(player.x));
     this.playerMarker.setAttribute('cy', String(player.z));
     if (objective) {
-      const target = mapCoordinates(objective);
+      const target = projectWorldPoint(objective);
       this.objectiveMarker.setAttribute('cx', String(target.x));
       this.objectiveMarker.setAttribute('cy', String(target.z));
       this.objectiveMarker.setAttribute('visibility', 'visible');
@@ -127,56 +124,125 @@ export class WorldMapView {
   private render(state: WorldMapState): void {
     const labels = this.labels;
     if (!labels) throw new Error('World map labels must be set before rendering.');
+    const model = createWorldMapModel(state);
     this.transform.replaceChildren();
     this.locations.replaceChildren();
-    for (const area of AREA_LAYOUTS) {
-      if (!state.discoveredAreas.has(area.id)) continue;
-      const points = areaPolygon(area).map(mapCoordinates);
+    this.regions.replaceChildren();
+    this.details.textContent = labels.locationDetails;
+
+    for (const region of model.regions) {
+      const points = region.points;
       const polygon = svgElement('polygon', {
         points: points.map((point) => `${point.x},${point.z}`).join(' '),
-        fill: area.id === 'radio-station' ? '#3d3829' : '#26312a',
-        stroke: '#7c876f',
-        'stroke-width': '1.2',
-        'stroke-dasharray': '5 3',
+        fill: region.id === 'radio-station' ? '#3d3829' : region.id === 'village' ? '#3b3028'
+          : region.id === 'forest' ? '#1e3327' : '#29303a',
+        'fill-opacity': region.discovered ? '0.42' : '0.2',
+        stroke: region.id === 'radio-station' ? '#c8a858' : region.id === 'facility' ? '#8b4c48' : '#70806b',
+        'stroke-width': region.discovered ? '2' : '1.4',
+        'stroke-dasharray': region.discovered ? 'none' : '6 5',
+        'data-map-region': region.id,
       });
       this.transform.append(polygon);
-      const center = mapCoordinates({ x: area.centerX, z: area.centerZ });
+      const area = AREA_LAYOUTS.find((entry) => entry.id === region.id);
+      if (!area) throw new Error(`Missing map label data for ${region.id}`);
+      const center = projectWorldPoint({ x: area.centerX, z: area.centerZ });
       const areaLabel = svgElement('text', {
         x: String(center.x),
         y: String(center.z),
-        fill: '#c9c8b7',
-        'font-size': '11',
+        fill: region.discovered ? '#e1d5ad' : '#b0b4a5',
+        'font-size': region.discovered ? '13' : '11',
+        'font-weight': region.discovered ? '700' : '500',
         'text-anchor': 'middle',
+        'paint-order': 'stroke',
+        stroke: '#0b0d0c',
+        'stroke-width': '3',
+        'data-map-region-label': region.id,
       });
-      areaLabel.textContent = labels.areaName(area.id);
+      areaLabel.textContent = `${labels.areaName(region.id)}${region.discovered ? '' : ` · ${labels.undiscovered}`}`;
       this.transform.append(areaLabel);
+
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = `${labels.areaName(region.id)} — ${region.discovered ? labels.explored : labels.undiscovered}`;
+      button.addEventListener('click', () => this.centerOn(center));
+      item.append(button);
+      this.regions.append(item);
     }
 
-    for (const road of WORLD_ROADS) {
-      if (!state.discoveredAreas.has(road.from) || !state.discoveredAreas.has(road.to)) continue;
-      const points = road.points.map(mapCoordinates);
+    for (const road of model.roads) {
+      const points = road.points;
       const route = svgElement('polyline', {
         points: points.map((point) => `${point.x},${point.z}`).join(' '),
         fill: 'none',
-        stroke: '#8d8065',
-        'stroke-width': String(road.width * 2.8),
+        stroke: road.kind === 'corridor' ? '#9a5550' : road.kind === 'alley' ? '#80765f'
+          : road.kind === 'trail' ? '#71886a' : '#b09a70',
+        'stroke-width': String(Math.max(1.2, road.width * MAP_SIZE.width / 154)),
         'stroke-linecap': 'round',
         'stroke-linejoin': 'round',
-        opacity: '0.72',
+        'stroke-dasharray': road.kind === 'trail' || !road.discovered ? '5 4' : 'none',
+        opacity: road.discovered ? '0.9' : '0.38',
+        'data-map-road': road.id,
       });
+      const title = svgElement('title', {});
+      title.textContent = road.kind === 'road' ? labels.road : labels.trail;
+      route.append(title);
       this.transform.append(route);
     }
 
-    const discovered = WORLD_LANDMARKS.filter((landmark) => state.discoveredLandmarks.has(landmark.id));
+    for (const footprint of model.footprints) {
+      const shape = svgElement('polygon', {
+        points: footprint.points.map((point) => `${point.x},${point.z}`).join(' '),
+        fill: footprint.kind === 'restricted' ? '#8b1e1e' : '#a9a28d',
+        'fill-opacity': footprint.discovered ? '0.12' : '0.035',
+        stroke: footprint.kind === 'restricted' ? '#8b4c48' : '#aaa58e',
+        'stroke-width': footprint.kind === 'major-building' ? '1.5' : '1',
+        'stroke-dasharray': footprint.discovered ? 'none' : '3 3',
+        opacity: footprint.discovered ? '0.9' : '0.32',
+        'data-map-footprint': footprint.id,
+      });
+      const title = svgElement('title', {});
+      title.textContent = footprint.discovered
+        ? `${labels.landmark}: ${footprint.title}`
+        : labels.undiscovered;
+      shape.append(title);
+      this.transform.append(shape);
+    }
+
+    for (const building of model.buildings) {
+      const shape = svgElement('polygon', {
+        points: building.points.map((point) => `${point.x},${point.z}`).join(' '),
+        fill: building.discovered ? '#7a624b' : '#7a786c',
+        'fill-opacity': building.discovered ? '0.52' : '0.08',
+        stroke: building.discovered ? '#b39467' : '#72776e',
+        'stroke-width': '1.4',
+        opacity: building.discovered ? '0.95' : '0.28',
+        'data-map-building': building.id,
+      });
+      const title = svgElement('title', {});
+      title.textContent = building.discovered
+        ? `${labels.building}: ${building.title}`
+        : labels.undiscovered;
+      shape.append(title);
+      this.transform.append(shape);
+    }
+
+    const discovered = model.landmarks.filter((landmark) => landmark.discovered);
     for (const landmark of discovered) {
-      const point = mapCoordinates(landmark.position);
+      const point = landmark.point;
+      const markerColor = landmark.kind === 'safe' ? '#c8a858'
+        : landmark.kind === 'objective' ? '#d9d2b7'
+          : landmark.kind === 'optional' ? '#8f9b83'
+            : landmark.kind === 'locked' || landmark.kind === 'restricted' ? '#8b1e1e'
+              : '#a7b0a0';
       const marker = svgElement('circle', {
         cx: String(point.x),
         cy: String(point.z),
-        r: landmark.kind === 'safe' ? '4.4' : '3.2',
-        fill: landmark.kind === 'safe' ? '#c8a858' : '#b4b5a2',
-        stroke: '#0b0d0c',
-        'stroke-width': '1.5',
+        r: landmark.kind === 'safe' || landmark.kind === 'objective' ? '5' : '3.6',
+        fill: landmark.kind === 'locked' || landmark.kind === 'restricted' ? 'none' : markerColor,
+        stroke: markerColor,
+        'stroke-width': landmark.kind === 'objective' ? '2.5' : '1.7',
+        'data-map-location': landmark.id,
       });
       const title = svgElement('title', {});
       title.textContent = labels.landmarkName(landmark.id, landmark.title);
@@ -186,8 +252,15 @@ export class WorldMapView {
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = labels.landmarkName(landmark.id, landmark.title);
-      button.addEventListener('click', () => this.centerOn(point));
+      const kindLabel = landmark.kind === 'safe' ? labels.safeRoom
+        : landmark.kind === 'locked' || landmark.kind === 'restricted' ? labels.locked
+          : landmark.kind === 'optional' ? labels.optional
+            : landmark.kind === 'building' ? labels.building : labels.landmark;
+      button.textContent = `${labels.landmarkName(landmark.id, landmark.title)} — ${kindLabel}`;
+      button.addEventListener('click', () => {
+        this.centerOn(point);
+        this.details.textContent = `${labels.landmarkName(landmark.id, landmark.title)}: ${landmark.description}`;
+      });
       item.append(button);
       this.locations.append(item);
     }
@@ -204,14 +277,14 @@ export class WorldMapView {
   }
 
   private centerOn(point: WorldPoint): void {
-    const width = Math.min(440, MAP_WIDTH);
-    const height = width * MAP_HEIGHT / MAP_WIDTH;
-    this.viewBox = {
-      x: Math.max(0, Math.min(MAP_WIDTH - width, point.x - width / 2)),
-      y: Math.max(0, Math.min(MAP_HEIGHT - height, point.z - height / 2)),
+    const width = Math.min(470, MAP_SIZE.width);
+    const height = width / MAP_ASPECT;
+    this.viewBox = clampMapViewBox({
+      x: point.x - width / 2,
+      y: point.z - height / 2,
       width,
       height,
-    };
+    });
     this.applyViewBox();
   }
 
@@ -230,8 +303,13 @@ export class WorldMapView {
     this.svg.addEventListener('pointermove', (event) => {
       if (!this.pointer || this.pointer.id !== event.pointerId) return;
       const bounds = this.svg.getBoundingClientRect();
-      this.viewBox.x -= (event.clientX - this.pointer.x) / bounds.width * this.viewBox.width;
-      this.viewBox.y -= (event.clientY - this.pointer.y) / bounds.height * this.viewBox.height;
+      this.viewBox = panMapViewBox(
+        this.viewBox,
+        event.clientX - this.pointer.x,
+        event.clientY - this.pointer.y,
+        bounds.width,
+        bounds.height,
+      );
       this.pointer.x = event.clientX;
       this.pointer.y = event.clientY;
       this.applyViewBox();
@@ -247,32 +325,31 @@ export class WorldMapView {
       const anchorX = this.viewBox.x + (event.clientX - bounds.left) / bounds.width * this.viewBox.width;
       const anchorY = this.viewBox.y + (event.clientY - bounds.top) / bounds.height * this.viewBox.height;
       const factor = event.deltaY < 0 ? 0.88 : 1.14;
-      const nextWidth = Math.max(320, Math.min(MAP_WIDTH, this.viewBox.width * factor));
-      const nextHeight = nextWidth * MAP_HEIGHT / MAP_WIDTH;
-      const scale = nextWidth / this.viewBox.width;
-      this.viewBox = {
-        x: anchorX - (anchorX - this.viewBox.x) * scale,
-        y: anchorY - (anchorY - this.viewBox.y) * scale,
-        width: nextWidth,
-        height: nextHeight,
-      };
+      this.viewBox = zoomMapViewBox(this.viewBox, factor, anchorX, anchorY);
       this.applyViewBox();
     }, { passive: false });
     this.svg.addEventListener('keydown', (event) => {
       if (event.key === '+' || event.key === '=') {
-        this.viewBox.width = Math.max(320, this.viewBox.width * 0.88);
-        this.viewBox.height = this.viewBox.width * MAP_HEIGHT / MAP_WIDTH;
+        this.viewBox = zoomMapViewBox(
+          this.viewBox,
+          0.88,
+          this.viewBox.x + this.viewBox.width / 2,
+          this.viewBox.y + this.viewBox.height / 2,
+        );
         this.applyViewBox();
       } else if (event.key === '-') {
-        this.viewBox.width = Math.min(MAP_WIDTH, this.viewBox.width * 1.14);
-        this.viewBox.height = this.viewBox.width * MAP_HEIGHT / MAP_WIDTH;
+        this.viewBox = zoomMapViewBox(
+          this.viewBox,
+          1.14,
+          this.viewBox.x + this.viewBox.width / 2,
+          this.viewBox.y + this.viewBox.height / 2,
+        );
         this.applyViewBox();
       } else if (event.key.startsWith('Arrow')) {
         const step = this.viewBox.width * 0.06;
-        if (event.key === 'ArrowLeft') this.viewBox.x -= step;
-        if (event.key === 'ArrowRight') this.viewBox.x += step;
-        if (event.key === 'ArrowUp') this.viewBox.y -= step;
-        if (event.key === 'ArrowDown') this.viewBox.y += step;
+        const deltaX = event.key === 'ArrowLeft' ? step : event.key === 'ArrowRight' ? -step : 0;
+        const deltaY = event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0;
+        this.viewBox = panMapViewBox(this.viewBox, deltaX, deltaY, this.viewBox.width, this.viewBox.height);
         this.applyViewBox();
       } else {
         return;

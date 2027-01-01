@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { PlayerStateMachine, type PlayerState } from './PlayerStateMachine';
-import type { DynamicAABBList } from './CameraController';
+import type { DynamicAABBList } from '../world/DynamicAABBList';
 
 export interface PlayerInputState {
   /** Forward/backward input in [-1, 1] (positive = forward). */
@@ -19,7 +19,6 @@ export const PLAYER_MOVEMENT = {
   crouchSpeed: 1.6,
   acceleration: 18,
   deceleration: 24,
-  rotationSmoothing: 14,
   gravity: -18,
   radius: 0.35,
   standingHeight: 1.8,
@@ -28,6 +27,13 @@ export const PLAYER_MOVEMENT = {
   crouchEyeHeight: 0.9,
   maxStepDt: 0.1,
 } as const;
+
+const COLLISION_HEIGHT_FRACTIONS = [0.35, 0.6, 0.92] as const;
+const COLLISION_SIDE_OFFSETS = [
+  0,
+  PLAYER_MOVEMENT.radius * 0.75,
+  -PLAYER_MOVEMENT.radius * 0.75,
+] as const;
 
 export interface PlayerControllerOptions {
   position?: THREE.Vector3;
@@ -65,7 +71,7 @@ const LOCKED_STATES: ReadonlySet<PlayerState> = new Set<PlayerState>([
 ]);
 
 /**
- * Third-person player foundation.
+ * First-person player controller.
  * - Pure FSM ({@link PlayerStateMachine}) drives locomotion state.
  * - Static world collision uses cached `three-mesh-bvh` trees built once per
  *   geometry; dynamic doors/lockers use the separate lightweight AABB list.
@@ -118,6 +124,12 @@ export class PlayerController {
     return this.grounded;
   }
 
+  get eyeHeight(): number {
+    return this.stateMachine.state === 'CROUCHING'
+      ? PLAYER_MOVEMENT.crouchEyeHeight
+      : PLAYER_MOVEMENT.standingEyeHeight;
+  }
+
   /** Attempt a state transition; entering a locked state kills horizontal motion. */
   setState(state: PlayerState): boolean {
     const changed = this.stateMachine.transition(state);
@@ -167,8 +179,9 @@ export class PlayerController {
 
     const forwardInput = clampNumber(input.forward, -1, 1);
     const strafeInput = clampNumber(input.strafe, -1, 1);
-    const sinYaw = Math.sin(cameraYaw);
-    const cosYaw = Math.cos(cameraYaw);
+    const lookYaw = Number.isFinite(cameraYaw) ? cameraYaw : this.yaw;
+    const sinYaw = Math.sin(lookYaw);
+    const cosYaw = Math.cos(lookYaw);
 
     this.moveDirection.set(
       -sinYaw * forwardInput + cosYaw * strafeInput,
@@ -216,15 +229,8 @@ export class PlayerController {
       }
     }
 
-    if (isMoving) {
-      const targetYaw = Math.atan2(-this.moveDirection.x, -this.moveDirection.z);
-      this.yaw = lerpAngle(
-        this.yaw,
-        targetYaw,
-        1 - Math.exp(-PLAYER_MOVEMENT.rotationSmoothing * step),
-      );
-      this.object.rotation.y = this.yaw;
-    }
+    this.yaw = lookYaw;
+    this.object.rotation.y = lookYaw;
 
     this.resolveHorizontalMotion(step, height);
     this.resolveVerticalMotion(step);
@@ -232,13 +238,9 @@ export class PlayerController {
 
   /** World-space eye position for AI perception, audio listeners, etc. */
   getEyePosition(out: THREE.Vector3 = new THREE.Vector3()): THREE.Vector3 {
-    const eyeHeight =
-      this.stateMachine.state === 'CROUCHING'
-        ? PLAYER_MOVEMENT.crouchEyeHeight
-        : PLAYER_MOVEMENT.standingEyeHeight;
     return out.set(
       this.object.position.x,
-      this.object.position.y + eyeHeight,
+      this.object.position.y + this.eyeHeight,
       this.object.position.z,
     );
   }
@@ -323,27 +325,27 @@ export class PlayerController {
     this.moveDirection.set(dirX, 0, dirZ);
     this.rayDirection.set(dirX, 0, dirZ);
 
-    const chestY = this.object.position.y + Math.max(0.5, height * 0.5);
     const sideX = -dirZ;
     const sideZ = dirX;
 
     let allowed = moveLength;
-    const offsets = [0, PLAYER_MOVEMENT.radius * 0.75, -PLAYER_MOVEMENT.radius * 0.75];
-    for (const offset of offsets) {
-      this.rayOrigin.set(
-        this.object.position.x + sideX * offset,
-        chestY,
-        this.object.position.z + sideZ * offset,
-      );
-      const hit = this.raycastWorld(
-        this.rayOrigin,
-        this.rayDirection,
-        moveLength + PLAYER_MOVEMENT.radius,
-      );
-      if (hit !== null) {
-        const limit = Math.max(0, hit.distance - PLAYER_MOVEMENT.radius);
-        if (limit < allowed) {
-          allowed = limit;
+    for (const offset of COLLISION_SIDE_OFFSETS) {
+      for (const heightFraction of COLLISION_HEIGHT_FRACTIONS) {
+        this.rayOrigin.set(
+          this.object.position.x + sideX * offset,
+          this.object.position.y + Math.min(height - 0.12, Math.max(0.3, height * heightFraction)),
+          this.object.position.z + sideZ * offset,
+        );
+        const hit = this.raycastWorld(
+          this.rayOrigin,
+          this.rayDirection,
+          moveLength + PLAYER_MOVEMENT.radius,
+        );
+        if (hit !== null) {
+          const limit = Math.max(0, hit.distance - PLAYER_MOVEMENT.radius);
+          if (limit < allowed) {
+            allowed = limit;
+          }
         }
       }
     }
@@ -446,9 +448,4 @@ export class PlayerController {
 
 function clampNumber(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
-}
-
-function lerpAngle(from: number, to: number, alpha: number): number {
-  const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from));
-  return from + delta * alpha;
 }

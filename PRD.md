@@ -11,7 +11,8 @@
 
 ## 2. Requirements
 - **Fungsional (Testable):**
-  - Arga bergerak (`WASD`, `Shift` run, `Ctrl` crouch) dengan collision statis berbasis `three-mesh-bvh` dan kamera Third-Person OTS anti-tembus dinding.
+  - Arga bergerak (`WASD`, `Shift` run, `Ctrl` crouch) dengan collision statis berbasis `three-mesh-bvh`, kamera first-person setinggi mata, mouse-look, dan FOV/sensitivitas yang dapat diatur.
+  - Interaksi memakai ray pandang dari kamera dan berhenti pada geometri penghalang; senter dan tangan mengikuti orientasi kamera.
   - `Panic Sidestep` (`Space`) menggeser karakter ±1,2–1,5 m dengan biaya stamina 35–40%, recovery 0,6–0,8 dtk, cooldown ±2 dtk, dan memicu `SoundEvent` (`source: "player"`).
   - Semua objek interaktif mematuhi kontrak tunggal `Interactable` (`canInteract`, `interact`, `getPrompt`).
   - `Mental Stability` berjalan dalam 3 zona (70–100 Tenang, 35–69 Terguncang, 0–34 Kritis) tanpa memicu Game Over instan.
@@ -30,10 +31,13 @@
   - Packaging Steam/Tauri/Electron final (dikerjakan pasca-Gate GO/NO-GO).
 
 ## 3. Core Features
-### 3.1 Player Controller, OTS Camera & FSM
+### 3.1 Player Controller, First-Person Camera & FSM
 - Finite State Machine terpisah (`IDLE`, `WALKING`, `RUNNING`, `CROUCHING`, `INTERACTING`, `CLIMBING`, `STUNNED`, `HIDING`, `DEAD`).
-- Kamera OTS dengan smoothing, slight sway, raycast collision BVH, dan FOV dinamis.
-- Guardrail produksi: Gunakan rig & animasi siap pakai sejak Phase 1 (batasi 5 animasi inti dulu). Jika sinkronisasi OTS menghambat jadwal >2 minggu, evaluasi fallback ke First-Person.
+- Kamera first-person berada pada eye height berdasar postur, memakai mouse-look yaw/pitch terbatas, sensitivitas dan FOV yang dapat diatur, serta sway opsional yang ringan.
+- Gerak pemain memakai collision BVH multi-tinggi; interaksi berangkat dari tengah kamera dan divalidasi terhadap penghalang statis/dinamis.
+- Tangan dan senter memakai rig first-person terpisah; animasi third-person tidak digunakan kembali tanpa aset yang sesuai.
+- Pintu akses fasilitas memakai kunci, collider AABB dinamis, dan status terbuka yang dipulihkan dari save; lemari stasiun menyediakan state `HIDING`, mematikan senter, dan menyembunyikan pemain dari penglihatan langsung tanpa menonaktifkan deteksi suara.
+- Saat tertangkap, pemain menjalani transisi singkat `DEAD` lalu `STUNNED` sebelum pulih di ruang aman; Mental Stability tetap bukan pemicu Game Over.
 
 ### 3.2 Survival Attributes & Mental Stability
 - **Atribut:** Health, Stamina, Flashlight Battery, Inventory Capacity (grid 5 kategori), Mental Stability.
@@ -116,9 +120,9 @@
 |---|---|---|
 | Language | TypeScript (strict) | Kontrak modul ketat & type safety |
 | Renderer | Three.js + WebGL + postprocessing | Rendering 3D atmosferik terpisah dari logika |
-| Physics/Collision | `three-mesh-bvh` (default) | Collision karakter, raycast kamera, LOS AI, oklusi suara |
+| Physics/Collision | `three-mesh-bvh` (default) | Collision karakter, interaksi raycast kamera, LOS AI, oklusi suara |
 | Navigation | Custom nav graph / waypoint grid | Pathfinding stabil di area bangunan terbatas |
-| Animation | Three.js `AnimationMixer` | Memutar aset karakter ber-rig siap pakai |
+| Animation | Rig tangan first-person prosedural + Three.js `AnimationMixer` untuk aset yang kompatibel | Aksi tangan dan animasi makhluk |
 | Audio | Web Audio API | Spatial panner, oklusi, filter interferensi radio/GSM |
 | Persistence | `SaveStorageAdapter` (IndexedDB) | Abstraksi simpan lintas browser & desktop |
 | UI | HTML + CSS + TypeScript | HUD minimal, menu, subtitle, Settings |

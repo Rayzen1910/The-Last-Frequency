@@ -3,6 +3,7 @@ import {
   AREA_LAYOUTS,
   WORLD_BUILDINGS,
   WORLD_BOUNDS,
+  WORLD_LANDMARKS,
   WORLD_ROADS,
   WORLD_VEGETATION,
   type WorldBuilding,
@@ -164,6 +165,73 @@ function createForest(scene: THREE.Scene): void {
     canopy.position.set(point.x, 2.5, point.z);
     scene.add(canopy);
   }
+
+  const towerLocation = WORLD_LANDMARKS.find((landmark) => landmark.id === 'forest-watchtower');
+  if (!towerLocation) throw new Error('The forest watchtower must have a world location.');
+  const tower = new THREE.Group();
+  tower.name = 'forest-watchtower';
+  tower.position.set(towerLocation.position.x, 0, towerLocation.position.z);
+  const towerWood = new THREE.MeshStandardMaterial({ color: 0x554331, roughness: 0.96 });
+  const towerMetal = new THREE.MeshStandardMaterial({ color: 0x363a35, roughness: 0.82, metalness: 0.18 });
+  for (const x of [-1.25, 1.25]) {
+    for (const z of [-1.25, 1.25]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5.2, 0.2), towerWood);
+      post.position.set(x, 2.6, z);
+      post.castShadow = true;
+      tower.add(post);
+    }
+  }
+  const platform = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 3.2), towerWood);
+  platform.position.y = 3.2;
+  platform.castShadow = true;
+  tower.add(platform);
+  for (const [x, z, width, depth] of [
+    [0, -1.5, 3.3, 0.12],
+    [0, 1.5, 3.3, 0.12],
+    [-1.5, 0, 0.12, 3],
+    [1.5, 0, 0.12, 3],
+  ] as const) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(width, 0.16, depth), towerWood);
+    rail.position.set(x, 4, z);
+    tower.add(rail);
+  }
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.6, 4), towerMetal);
+  roof.position.y = 5.4;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  tower.add(roof);
+  const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.72, 3.3, 0.12), towerWood);
+  ladder.position.set(0, 1.65, 1.35);
+  tower.add(ladder);
+  scene.add(tower);
+
+  const campsiteLocation = WORLD_LANDMARKS.find((landmark) => landmark.id === 'forest-campsite');
+  if (!campsiteLocation) throw new Error('The forest campsite must have a world location.');
+  const campsite = new THREE.Group();
+  campsite.name = 'forest-campsite';
+  campsite.position.set(campsiteLocation.position.x, 0, campsiteLocation.position.z);
+  const tent = new THREE.Mesh(
+    new THREE.ConeGeometry(1.6, 2.1, 4, 1),
+    new THREE.MeshStandardMaterial({ color: 0x554d3c, roughness: 1, flatShading: true }),
+  );
+  tent.position.set(-1.3, 1, -0.5);
+  tent.rotation.y = Math.PI / 4;
+  tent.castShadow = true;
+  campsite.add(tent);
+  const fireRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.55, 0.12, 5, 9),
+    new THREE.MeshStandardMaterial({ color: 0x514b40, roughness: 1 }),
+  );
+  fireRing.rotation.x = -Math.PI / 2;
+  fireRing.position.set(1, 0.12, 0.7);
+  campsite.add(fireRing);
+  const embers = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.18, 0),
+    new THREE.MeshBasicMaterial({ color: 0x8b3e22 }),
+  );
+  embers.position.set(1, 0.18, 0.7);
+  campsite.add(embers);
+  scene.add(campsite);
 }
 
 export function buildWorld(scene: THREE.Scene): readonly THREE.Mesh[] {

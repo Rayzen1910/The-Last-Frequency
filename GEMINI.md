@@ -15,7 +15,7 @@ Single-player survival and psychological horror game set in Desa Wanasetra, Indo
 ## Architecture & Directory Structure
 - `src/core/` - GameLoop (fixed dt), SceneManager, EventBus, TimeManager, SaveManager
 - `src/platform/` - SaveStorageAdapter, IndexedDBAdapter
-- `src/player/` - PlayerController, CameraController (OTS), PlayerStateMachine, PlayerStats, InteractionController
+- `src/player/` - PlayerController, first-person CameraController, FirstPersonHands, PlayerStateMachine, PlayerStats
 - `src/world/` - WorldManager, LevelManager (`load -> initialize -> activate -> deactivate -> dispose`), ResourceRegistry, Interactables
 - `src/ai/` - AIController, PerceptionSystem, DecisionSystem, NavigationSystem, EncounterDirector
 - `src/gameplay/` - Inventory, ResourceManager, PuzzleManager, ObjectiveManager, DifficultyManager

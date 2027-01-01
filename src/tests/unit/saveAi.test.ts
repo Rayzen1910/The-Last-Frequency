@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ListenerBrain } from '../../ai/ListenerBrain';
+import { isWithinHorizontalFieldOfView, ListenerBrain } from '../../ai/ListenerBrain';
 import { isGameSave, SaveGameManager, type GameSave } from '../../gameplay/SaveGame';
 import type { SaveSlot, SaveStorageAdapter } from '../../platform/SaveStorageAdapter';
 
@@ -41,9 +41,30 @@ describe('SaveGameManager', () => {
     storage.values.set('main', { version: 99 });
     expect(await saves.load()).toMatchObject({ savedAt: previous.savedAt, area: 'radio-station' });
   });
+
+  it('restores the unlocked facility door from saved world state', async () => {
+    const storage = new MemorySaveAdapter();
+    const saves = new SaveGameManager(storage);
+    await saves.save({ ...saveSnapshot, worldState: { facilityDoorOpen: true } }, 'autosave');
+
+    expect(await saves.load('autosave')).toMatchObject({
+      worldState: { facilityDoorOpen: true },
+    });
+  });
 });
 
 describe('ListenerBrain', () => {
+  it('only sees a player inside its horizontal field of view', () => {
+    const observer = { x: 0, y: 1.4, z: 0 };
+    const forward = { x: 0, y: 0, z: -1 };
+    expect(isWithinHorizontalFieldOfView(observer, forward, { x: 0, y: 1.55, z: -4 }, Math.PI / 2))
+      .toBe(true);
+    expect(isWithinHorizontalFieldOfView(observer, forward, { x: 4, y: 1.55, z: 0 }, Math.PI / 2))
+      .toBe(false);
+    expect(isWithinHorizontalFieldOfView(observer, forward, { x: 0, y: 1.55, z: 4 }, Math.PI / 2))
+      .toBe(false);
+  });
+
   it('ignores mimic sounds, investigates real sound, and loses the player into a bounded search', () => {
     const brain = new ListenerBrain({ x: 0, y: 0, z: 0 }, [{ x: 5, y: 0, z: 5 }]);
     brain.hear({ type: 'mimic', position: { x: 1, y: 0, z: 0 }, radius: 5, intensity: 1, source: 'listener_mimic' }, 0);

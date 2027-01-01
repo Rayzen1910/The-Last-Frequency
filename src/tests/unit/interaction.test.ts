@@ -20,4 +20,27 @@ describe('InteractionSystem', () => {
     expect(system.interact('cabinet')).toBe(true);
     expect(used).toBe(true);
   });
+
+  it('selects only reachable targets under the view ray and respects occlusion', () => {
+    const system = new InteractionSystem();
+    const target: Interactable = {
+      id: 'radio', position: { x: 0.1, y: 1.5, z: -1.6 }, radius: 2,
+      canInteract: () => true,
+      interact: () => true,
+      getPrompt: () => 'Use radio',
+    };
+    const offAxis: Interactable = {
+      ...target, id: 'off-axis', position: { x: 0.8, y: 1.5, z: -1.5 },
+    };
+    system.register(target);
+    system.register(offAxis);
+    const origin = { x: 0, y: 1.5, z: 0 };
+    const forward = { x: 0, y: 0, z: -1 };
+
+    expect(system.nearestInView(origin, forward, 2.2, 0.35)?.id).toBe('radio');
+    expect(system.nearestInView(origin, forward, 1, 0.35)).toBeNull();
+    expect(system.nearestInView(origin, forward, 2.2, 1)?.id).toBe('off-axis');
+    expect(system.nearestInView(origin, forward, 2.2, 0.35, (entry) => entry.id === 'radio'))
+      .toBeNull();
+  });
 });

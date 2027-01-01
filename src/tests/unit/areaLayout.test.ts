@@ -49,12 +49,18 @@ describe('connected world layout', () => {
   });
 
   it('connects each adjacent region and keeps the locked facility approach outside the gate', () => {
-    expect(WORLD_ROADS).toHaveLength(3);
-    expect(new Set(WORLD_ROADS.map((road) => `${road.from}:${road.to}`))).toEqual(new Set([
+    expect(WORLD_ROADS.length).toBeGreaterThanOrEqual(15);
+    for (const connection of [
       'radio-station:village',
       'village:forest',
       'forest:facility',
-    ]));
+    ]) {
+      expect(WORLD_ROADS.some((road) => `${road.from}:${road.to}` === connection)).toBe(true);
+    }
+    expect(WORLD_ROADS.some((road) => road.id === 'station-perimeter-road')).toBe(true);
+    expect(WORLD_ROADS.some((road) => road.id === 'village-cross-street')).toBe(true);
+    expect(WORLD_ROADS.some((road) => road.id === 'forest-main-trail')).toBe(true);
+    expect(WORLD_ROADS.some((road) => road.id === 'facility-tunnel-spine')).toBe(true);
     for (const road of WORLD_ROADS) {
       expect(road.points.length).toBeGreaterThanOrEqual(2);
       for (const point of road.points) {

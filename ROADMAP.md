@@ -11,7 +11,7 @@ Urutan prioritas terkunci: **P0 (Blocker) -> P1 (Core Horror) -> P2 (Depth) -> P
 - [ ] `src/core/EventBus.ts` + `GameLoop.ts` (fixed timestep) + unit test.
 - [ ] `src/world/ResourceRegistry.ts` + `LevelManager.ts` (lifecycle 5 tahap).
 - [ ] Setup scene Three.js dasar + static collision `three-mesh-bvh` + dynamic door AABB stub.
-- [ ] `src/player/PlayerStateMachine.ts` + `PlayerController.ts` + `CameraController.ts` (OTS + BVH collision).
+- [x] `src/player/PlayerStateMachine.ts` + `PlayerController.ts` + `CameraController.ts` (first-person eye camera, mouse-look + BVH collision).
 - **Gate:** Arga berjalan mulus tanpa tembus dinding; kamera tidak masuk objek.
 
 ## Phase 2 - Survival & Save / P0-P1 (Minggu 6-8)

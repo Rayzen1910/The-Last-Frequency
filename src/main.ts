@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, VignetteEffect } from 'postprocessing';
 import { getQualityConfig, resolveRenderQuality } from './render/quality';
 import type { SoundEvent } from './core/EventBus';
 import { GameLoop } from './core/GameLoop';
 import { PlayerController } from './player/PlayerController';
 import { CameraController } from './player/CameraController';
+import { FirstPersonHands } from './player/FirstPersonHands';
 import { Slice, TARGET_FREQUENCY } from './gameplay/Slice';
 import { STRINGS } from './i18n/strings';
 import { AudioManager } from './audio/AudioManager';
 import { SoundEventManager } from './audio/SoundEventManager';
-import { ListenerBrain } from './ai/ListenerBrain';
+import { isWithinHorizontalFieldOfView, ListenerBrain } from './ai/ListenerBrain';
 import { NavigationGrid, type NavigationObstacle } from './ai/NavigationGrid';
 import { Inventory } from './gameplay/Inventory';
 import { DifficultyManager, isDifficultyMode, ObjectiveManager, type ObjectiveId } from './gameplay/Progression';
@@ -29,9 +29,12 @@ import {
   worldToLocal,
 } from './world/AreaLayout';
 import { InteractionSystem } from './world/Interactable';
+import { MapDiscovery } from './world/MapDiscovery';
+import { DynamicAABBList } from './world/DynamicAABBList';
 import { createListenerModel } from './render/ListenerModel';
 import { buildWorld } from './world/WorldBuilder';
-import { WorldMapView, type WorldMapLabels, type WorldMapState } from './ui/WorldMap';
+import { WorldMapView, type WorldMapLabels } from './ui/WorldMap';
+import type { WorldMapState } from './ui/MapGeometry';
 
 const language = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'id';
 const t = STRINGS[language];
@@ -61,7 +64,7 @@ const fogColor = new THREE.Color(0x0b121a);
 const dangerFogColor = new THREE.Color(0x8b1e1e);
 scene.background = fogColor.clone();
 scene.fog = new THREE.FogExp2(fogColor, 0.045);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 100);
 scene.add(camera);
 const composer = new EffectComposer(renderer, { multisampling: 0 });
 const bloom = new BloomEffect({ intensity: 0.22, luminanceThreshold: 1.15, mipmapBlur: true, levels: 4 });
@@ -222,10 +225,12 @@ box(1, 2.2, 4, 4, 1.1, -5, 0x3c3932, true, 'concrete');
     box(0.4, 0.65, 6, wallX, 2.675, 0, 0x41483e, true, 'plaster');
   }
 }
-for (const [x, z] of [[89, -8], [102, -7], [109, 7]] as const) {
+const facilityDoor = box(2.2, 2.5, 0.12, 89, 1.25, -8, 0x303832, false, 'rust');
+for (const [x, z] of [[102, -7], [109, 7]] as const) {
   box(2.2, 2.5, 0.12, x, 1.25, z, 0x303832, true, 'rust');
   box(0.12, 2.8, 3, x + 1.1, 1.4, z, 0x272b27, true, 'concrete');
 }
+const hideSpot = box(1.2, 1.9, 0.75, -7, 0.95, 2, 0x574639, true, 'wood');
 
 for (const x of [-9.72, 9.72]) {
   box(0.12, 0.16, 31.2, x, 0.08, 0, 0x332e27, false, 'wood');
@@ -250,6 +255,7 @@ const props = {
   archiveKey: box(0.32, 0.08, 0.12, 42, 0.18, 10, 0x92814e, false, 'rust'),
   battery: box(0.16, 0.38, 0.16, 65, 0.2, 11, 0x61776a, false, 'concrete'),
   panel: box(0.6, 0.8, 0.2, 90, 1.1, -7, 0x4f342b, false, 'rust'),
+  facilityGenerator: box(2.2, 1.2, 1.2, 87, 0.6, 8, 0x524033, true, 'rust'),
   terminal: box(1.2, 1, 0.5, 100, 0.5, 1, 0x39463d, true, 'concrete'),
   exit: box(0.5, 0.8, 0.2, 106, 0.4, 11, 0x49372b, false, 'wood'),
   truth: box(0.5, 0.8, 0.2, 100, 0.4, -12, 0x39463d, false, 'concrete'),
@@ -299,11 +305,25 @@ const listenerModel = createListenerModel();
 const ghost = listenerModel.root;
 scene.add(ghost);
 
+const hands = new FirstPersonHands(camera);
+const dynamicColliders = new DynamicAABBList();
+let facilityDoorOpen = false;
+function setFacilityDoorOpen(open: boolean): void {
+  facilityDoorOpen = open;
+  facilityDoor.visible = !open;
+  dynamicColliders.remove('facilityDoor');
+  if (!open) {
+    dynamicColliders.add('facilityDoor', new THREE.Box3().setFromObject(facilityDoor));
+  }
+}
+setFacilityDoorOpen(false);
 const flashlight = new THREE.SpotLight(0xd6e0d7, 42, 18, 0.27, 0.42, 1.5);
 const flashlightTarget = new THREE.Object3D();
-flashlightTarget.position.set(0, 0, -1);
-camera.add(flashlight, flashlightTarget);
+flashlight.position.set(0, 0, -0.26);
+flashlightTarget.position.set(0, 0, -8);
+hands.flashlightMount.add(flashlight, flashlightTarget);
 flashlight.target = flashlightTarget;
+flashlight.visible = false;
 const beamMaterial = new THREE.MeshBasicMaterial({
   color: 0x91aaa5,
   transparent: true,
@@ -314,43 +334,38 @@ const beamMaterial = new THREE.MeshBasicMaterial({
 });
 const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 0.12, 12, 24, 1, true), beamMaterial);
 beam.rotation.x = -Math.PI / 2;
-beam.position.set(0, -0.02, -6);
-camera.add(beam);
+beam.position.set(0, 0, -6);
+beam.visible = false;
+hands.flashlightMount.add(beam);
 
 const initialSpawn = areaSpawn('radio-station');
 const player = new PlayerController({
   position: new THREE.Vector3(initialSpawn.x, initialSpawn.y, initialSpawn.z),
   yaw: initialSpawn.yaw,
   staticMeshes: statics,
+  dynamicColliders,
 });
+player.object.visible = false;
 scene.add(player.object);
-const view = new CameraController({ camera, target: player.object, staticMeshes: statics });
-
-const gltf = await new GLTFLoader().loadAsync('character.glb');
-gltf.scene.rotation.y = Math.PI;
-gltf.scene.traverse((object) => {
-  object.frustumCulled = false;
-  if (object instanceof THREE.Mesh) {
-    object.castShadow = true;
-    object.receiveShadow = true;
-  }
+const view = new CameraController({
+  camera,
+  target: player.object,
+  yaw: initialSpawn.yaw,
+  baseFov: 75,
 });
-player.object.add(gltf.scene);
-const mixer = new THREE.AnimationMixer(gltf.scene);
-const clip = (name: string) => mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, name)!);
-const act = { Idle: clip('Idle'), Walk: clip('Walk'), Run: clip('Run') };
-let current = act.Idle;
-current.play();
 
 const subtitleSize = requiredElement<HTMLSelectElement>('#subtitleSize');
 const cameraShake = requiredElement<HTMLInputElement>('#cameraShake');
 const reduceMotionSetting = requiredElement<HTMLInputElement>('#reduceMotion');
+const mouseSensitivityInput = requiredElement<HTMLInputElement>('#mouseSensitivity');
+const fieldOfViewInput = requiredElement<HTMLInputElement>('#fieldOfView');
 const horrorIntensity = requiredElement<HTMLSelectElement>('#horrorIntensity');
 const subtitleBackground = requiredElement<HTMLInputElement>('#subtitleBackground');
 const contrastMode = requiredElement<HTMLSelectElement>('#contrastMode');
 const difficultyMode = requiredElement<HTMLSelectElement>('#difficultyMode');
 const graphicsPreset = requiredElement<HTMLSelectElement>('#graphicsPreset');
 const languageSelect = requiredElement<HTMLSelectElement>('#language');
+let mouseSensitivity = Number(mouseSensitivityInput.value);
 const volumeInputs = {
   master: requiredElement<HTMLInputElement>('#masterVolume'),
   music: requiredElement<HTMLInputElement>('#musicVolume'),
@@ -360,18 +375,23 @@ const volumeInputs = {
 };
 const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 cameraShake.checked = !prefersReducedMotion.matches;
-view.setMovementSwayEnabled(cameraShake.checked && !prefersReducedMotion.matches && !reduceMotionSetting.checked);
+const syncCameraMotion = () => {
+  const enabled = cameraShake.checked && !prefersReducedMotion.matches && !reduceMotionSetting.checked;
+  view.setMovementSwayEnabled(enabled);
+  hands.setMovementSwayEnabled(enabled);
+};
+syncCameraMotion();
 prefersReducedMotion.addEventListener('change', (event) => {
   if (event.matches) {
     cameraShake.checked = false;
   }
-  view.setMovementSwayEnabled(cameraShake.checked && !event.matches && !reduceMotionSetting.checked);
+  syncCameraMotion();
 });
 cameraShake.addEventListener('change', () => {
-  view.setMovementSwayEnabled(cameraShake.checked && !prefersReducedMotion.matches && !reduceMotionSetting.checked);
+  syncCameraMotion();
 });
 reduceMotionSetting.addEventListener('change', () => {
-  view.setMovementSwayEnabled(cameraShake.checked && !prefersReducedMotion.matches && !reduceMotionSetting.checked);
+  syncCameraMotion();
   persistPreferences();
 });
 subtitleSize.addEventListener('change', () => {
@@ -387,6 +407,8 @@ el('settingsTitle').textContent = t.settings;
 el('subtitleLabel').textContent = t.subtitleSize;
 el('shakeLabel').textContent = t.cameraShake;
 el('reduceMotionLabel').textContent = t.reduceMotion;
+el('mouseSensitivityLabel').textContent = t.mouseSensitivity;
+el('fieldOfViewLabel').textContent = t.fieldOfView;
 el('intensityLabel').textContent = t.horrorIntensity;
 for (const [id, text] of [
   ['subtitleBackgroundLabel', t.subtitleBackground], ['contrastLabel', t.contrast],
@@ -421,7 +443,12 @@ for (const [id, text] of [
   ['openMapPause', t.mapOpen], ['closeWorldMap', t.mapClose],
   ['worldMapTitle', t.mapTitle], ['worldMapDescription', t.mapDescription],
   ['mapPlayerLabel', t.mapPlayer], ['mapObjectiveLabel', t.mapObjective],
-  ['mapLandmarksTitle', t.mapLandmarks],
+  ['mapOptionalLabel', t.mapOptional], ['mapSafeLabel', t.mapSafeRoom],
+  ['mapLockedLabel', t.mapLocked], ['mapRoadLabel', t.mapRoad],
+  ['mapTrailLabel', t.mapTrail], ['mapLandmarkLabel', t.mapLandmark],
+  ['mapBuildingLabel', t.mapBuilding],
+  ['mapUnknownLabel', t.mapUndiscovered], ['mapRegionsTitle', t.mapRegions],
+  ['mapLocationsHeading', t.mapLandmarks],
   ['pauseSettings', t.pauseSettings],
   ['inventoryTitle', t.inventoryTitle], ['journalTitle', t.journalTitle], ['toMainMenu', t.mainMenu],
   ['credits', t.credits], ['exitGame', t.exit], ['endingTitle', t.endingTitle],
@@ -462,6 +489,8 @@ function persistPreferences(): void {
     subtitleSize: subtitleSize.value,
     cameraShake: cameraShake.checked,
     reduceMotion: reduceMotionSetting.checked,
+    mouseSensitivity,
+    fieldOfView: Number(fieldOfViewInput.value),
     horrorIntensity: horrorIntensity.value,
     subtitleBackground: subtitleBackground.checked,
     contrast: contrastMode.value,
@@ -488,6 +517,13 @@ function restorePreferences(): void {
     }
     if (typeof stored.cameraShake === 'boolean') cameraShake.checked = stored.cameraShake;
     if (typeof stored.reduceMotion === 'boolean') reduceMotionSetting.checked = stored.reduceMotion;
+    if (typeof stored.mouseSensitivity === 'number' && Number.isFinite(stored.mouseSensitivity)) {
+      mouseSensitivity = Math.max(0.0005, Math.min(0.008, stored.mouseSensitivity));
+      mouseSensitivityInput.value = String(mouseSensitivity);
+    }
+    if (typeof stored.fieldOfView === 'number' && Number.isFinite(stored.fieldOfView)) {
+      fieldOfViewInput.value = String(Math.max(60, Math.min(95, stored.fieldOfView)));
+    }
     if (stored.horrorIntensity === 'low' || stored.horrorIntensity === 'standard' || stored.horrorIntensity === 'high') {
       horrorIntensity.value = stored.horrorIntensity;
     }
@@ -514,7 +550,8 @@ function restorePreferences(): void {
     subtitleSize.value === 'small' ? '0.88' : subtitleSize.value === 'large' ? '1.2' : '1',
   );
   horrorIntensity.dataset.visualScale = horrorIntensity.value === 'low' ? '0.7' : horrorIntensity.value === 'high' ? '1.25' : '1';
-  view.setMovementSwayEnabled(cameraShake.checked && !prefersReducedMotion.matches && !reduceMotionSetting.checked);
+  view.setFov(Number(fieldOfViewInput.value));
+  syncCameraMotion();
   for (const [name, input] of Object.entries(volumeInputs)) {
     if (name === 'master') audio.setVolume('master', Number(input.value));
     else if (name === 'music' || name === 'environment' || name === 'creature' || name === 'radio') {
@@ -524,6 +561,12 @@ function restorePreferences(): void {
 }
 
 restorePreferences();
+mouseSensitivityInput.addEventListener('input', () => {
+  mouseSensitivity = Number(mouseSensitivityInput.value);
+});
+mouseSensitivityInput.addEventListener('change', persistPreferences);
+fieldOfViewInput.addEventListener('input', () => view.setFov(Number(fieldOfViewInput.value)));
+fieldOfViewInput.addEventListener('change', persistPreferences);
 cameraShake.addEventListener('change', persistPreferences);
 subtitleSize.addEventListener('change', () => {
   document.documentElement.style.setProperty(
@@ -597,6 +640,14 @@ const listener = new ListenerBrain(
   ].map((point) => ({ x: point.x, y: 0, z: point.z })),
   navigation,
 );
+const listenerFacing = new THREE.Vector3(0, 0, 1);
+const listenerPreviousPosition = new THREE.Vector3();
+const listenerEye = new THREE.Vector3();
+const playerEye = new THREE.Vector3();
+const sightVector = new THREE.Vector3();
+const sightDirection = new THREE.Vector3();
+const sightRay = new THREE.Raycaster();
+const audioForward = new THREE.Vector3();
 soundEvents.subscribe((event) => {
   listener.hear(event, gameSeconds);
   slice.hear(event);
@@ -615,8 +666,7 @@ let gamePaused = false;
 let currentEnding: EndingId | null = null;
 let discoveredClues: string[] = [];
 let currentArea: GameArea = 'radio-station';
-let discoveredAreas = new Set<GameArea>(['radio-station']);
-let discoveredLandmarks = new Set<string>();
+const mapDiscovery = new MapDiscovery();
 let lowHealthSeconds = 0;
 let failedEncounters = 0;
 let lastDifficultyEvaluation = 0;
@@ -654,18 +704,32 @@ const mapLabels: WorldMapLabels = {
     : area === 'village' ? t.areaVillage
       : area === 'forest' ? t.areaForest : t.areaFacility,
   landmarkName: (id, defaultName) => mapNames.get(id) ?? defaultName,
+  explored: t.mapExplored,
+  undiscovered: t.mapUndiscovered,
   player: t.mapPlayer,
   objective: t.mapObjective,
+  optional: t.mapOptional,
+  safeRoom: t.mapSafeRoom,
+  locked: t.mapLocked,
+  landmark: t.mapLandmark,
+  road: t.mapRoad,
+  trail: t.mapTrail,
+  building: t.mapBuilding,
   dragHint: t.mapDrag,
   zoomHint: t.mapZoom,
   noDiscoveries: t.mapNoDiscoveries,
+  locationDetails: t.mapLocationDetails,
 };
 const mapView = new WorldMapView(
   mapDialog,
   requiredElement<SVGSVGElement>('#worldMapSvg'),
   requiredElement<HTMLUListElement>('#mapLandmarks'),
+  requiredElement<HTMLUListElement>('#mapRegions'),
+  el('mapLocationDetails'),
   el('mapInstructions'),
 );
+let flashlightBeforeHide = false;
+let recoveryTimer = 0;
 
 function isSafeRoom(): boolean {
   if (currentArea !== 'radio-station') return false;
@@ -678,26 +742,16 @@ function worldMapState(): WorldMapState {
   return {
     player: { x: player.position.x, z: player.position.z },
     objective,
-    discoveredAreas,
-    discoveredLandmarks,
+    discoveredAreas: mapDiscovery.discoveredAreas,
+    discoveredLandmarks: mapDiscovery.discoveredLandmarks,
   };
 }
 
 function revealNearbyMapContent(): boolean {
-  let changed = !discoveredAreas.has(currentArea);
-  discoveredAreas.add(currentArea);
-  for (const landmark of WORLD_LANDMARKS) {
-    if (landmark.area !== currentArea) continue;
-    const distance = Math.hypot(
-      landmark.position.x - player.position.x,
-      landmark.position.z - player.position.z,
-    );
-    if (distance <= 9 && !discoveredLandmarks.has(landmark.id)) {
-      discoveredLandmarks.add(landmark.id);
-      changed = true;
-    }
-  }
-  return changed;
+  return mapDiscovery.discoverNearby(
+    currentArea,
+    { x: player.position.x, z: player.position.z },
+  );
 }
 const interactables: {
   readonly id: string;
@@ -714,20 +768,77 @@ const interactables: {
   { id: 'battery', mesh: props.battery, prompt: 'batteryPickup' },
   { id: 'panel', mesh: props.panel, prompt: 'panel' },
   { id: 'terminal', mesh: props.terminal, prompt: 'terminal' },
+  { id: 'facilityDoor', mesh: facilityDoor, prompt: 'facilityDoor' },
+  { id: 'hideSpot', mesh: hideSpot, prompt: 'hideSpot' },
   { id: 'escape', mesh: props.exit, prompt: 'escape' },
   { id: 'truth', mesh: props.truth, prompt: 'truth' },
   { id: 'answer', mesh: props.answer, prompt: 'listenerEnding' },
 ];
 const interactionSystem = new InteractionSystem();
-const near = () => {
-  const target = interactionSystem.nearest(player.position);
-  return target ? interactables.find((entry) => entry.id === target.id) : undefined;
+const interactionRaycaster = new THREE.Raycaster();
+const interactionOrigin = new THREE.Vector3();
+const interactionDirection = new THREE.Vector3();
+const interactionTargetDirection = new THREE.Vector3();
+let nearestInteractable: (typeof interactables)[number] | undefined;
+let interactionRefresh = 0;
+const near = (refresh = false) => {
+  if (!gameStarted || gamePaused || currentEnding !== null) return undefined;
+  if (!refresh && interactionRefresh > 0) return nearestInteractable;
+  interactionRefresh = 0.1;
+  camera.getWorldPosition(interactionOrigin);
+  view.getLookDirection(interactionDirection);
+  const target = interactionSystem.nearestInView(
+    interactionOrigin,
+    interactionDirection,
+    2.4,
+    0.42,
+  );
+  if (!target) {
+    nearestInteractable = undefined;
+    return nearestInteractable;
+  }
+  const targetInteractable = interactables.find((entry) => entry.id === target.id);
+  if (!targetInteractable) {
+    nearestInteractable = undefined;
+    return nearestInteractable;
+  }
+  interactionTargetDirection.set(
+    target.position.x - interactionOrigin.x,
+    target.position.y - interactionOrigin.y,
+    target.position.z - interactionOrigin.z,
+  );
+  const targetDistance = interactionTargetDirection.length();
+  if (targetDistance <= 1e-6) {
+    nearestInteractable = undefined;
+    return nearestInteractable;
+  }
+  interactionTargetDirection.multiplyScalar(1 / targetDistance);
+  interactionRaycaster.set(interactionOrigin, interactionTargetDirection);
+  interactionRaycaster.far = targetDistance;
+  const blocker = interactionRaycaster.intersectObjects(statics, false)
+    .find((hit) => hit.object !== targetInteractable.mesh);
+  if (blocker && blocker.distance < targetDistance - 0.08) {
+    nearestInteractable = undefined;
+    return nearestInteractable;
+  }
+  const dynamicBlocker = dynamicColliders.raycast(
+    interactionOrigin,
+    interactionTargetDirection,
+    targetDistance,
+  );
+  if (
+    dynamicBlocker &&
+    dynamicBlocker.id !== targetInteractable.id &&
+    dynamicBlocker.distance < targetDistance - 0.08
+  ) {
+    nearestInteractable = undefined;
+    return nearestInteractable;
+  }
+  nearestInteractable = interactables.find((entry) => entry.id === target.id);
+  return nearestInteractable;
 };
 
 function persistSnapshot(slot: 'main' | 'autosave' = 'main'): Promise<void> {
-  const mapState: Record<string, boolean> = {};
-  for (const area of discoveredAreas) mapState[`map-area:${area}`] = true;
-  for (const id of discoveredLandmarks) mapState[`map-location:${id}`] = true;
   return saveManager.save({
     area: currentArea,
     player: {
@@ -742,9 +853,10 @@ function persistSnapshot(slot: 'main' | 'autosave' = 'main'): Promise<void> {
       frequency: slice.frequency,
       radioSignalSent: slice.won,
       batteryPickupPlaced,
+      facilityDoorOpen,
       ending: currentEnding ?? '',
       worldLayoutVersion: WORLD_LAYOUT_VERSION,
-      ...mapState,
+      ...mapDiscovery.toWorldState(),
     },
     storyChoices: currentEnding ? { ending: currentEnding } : {},
     ending: currentEnding,
@@ -763,8 +875,12 @@ function finishGame(ending: EndingId): void {
   currentEnding = ending;
   const endText = ending === 'escape' ? t.endingEscape : ending === 'truth' ? t.endingTruth : t.endingListener;
   el('endingText').textContent = endText;
-  el('endingScreen').hidden = false;
+  const endingScreen = el('endingScreen');
+  endingScreen.style.animation = prefersReducedMotion.matches || reduceMotionSetting.checked ? 'none' : '';
+  endingScreen.hidden = false;
   gamePaused = true;
+  hands.setVisible(false);
+  document.body.dataset.playing = 'false';
   document.exitPointerLock();
   void persistSnapshot().catch((error: unknown) => {
     showMessage(`Save error: ${error instanceof Error ? error.message : String(error)}`);
@@ -780,6 +896,7 @@ function applySave(save: NonNullable<Awaited<ReturnType<SaveGameManager['load']>
   if (!savedAreaLayout) throw new Error(`Unknown saved area: ${save.area}`);
   const savedYaw = save.player.yaw + (oldWorldLayout ? savedAreaLayout.rotationY : 0);
   player.teleport(new THREE.Vector3(savedPosition.x, save.player.y, savedPosition.z), savedYaw);
+  view.setLook(savedYaw, view.pitch);
   stats.restore(save.player.stats);
   inventory.restore(save.inventory);
   objectives.restore(save.completedObjectives);
@@ -788,6 +905,7 @@ function applySave(save: NonNullable<Awaited<ReturnType<SaveGameManager['load']>
   slice.gensetOn = save.worldState.gensetOn === true;
   slice.frequency = typeof save.worldState.frequency === 'number' ? save.worldState.frequency : 88;
   slice.won = save.worldState.radioSignalSent === true;
+  setFacilityDoorOpen(save.worldState.facilityDoorOpen === true);
   batteryPickupPlaced = save.worldState.batteryPickupPlaced !== false;
   things.note.visible = !inventory.has('station-note');
   props.cassette.visible = !inventory.has('tangled-cassette');
@@ -797,15 +915,7 @@ function applySave(save: NonNullable<Awaited<ReturnType<SaveGameManager['load']>
   props.report.visible = !discoveredClues.includes('village-report');
   currentEnding = save.ending;
   currentArea = areaAt(player.position.x, player.position.z);
-  discoveredAreas = new Set<GameArea>(['radio-station']);
-  discoveredLandmarks = new Set<string>();
-  for (const area of AREA_LAYOUTS) {
-    if (save.worldState[`map-area:${area.id}`] === true) discoveredAreas.add(area.id);
-  }
-  for (const landmark of WORLD_LANDMARKS) {
-    if (save.worldState[`map-location:${landmark.id}`] === true) discoveredLandmarks.add(landmark.id);
-  }
-  discoveredAreas.add(currentArea);
+  mapDiscovery.restore(save.worldState, currentArea);
 }
 
 async function beginGame(continueSaved: boolean): Promise<void> {
@@ -823,6 +933,11 @@ async function beginGame(continueSaved: boolean): Promise<void> {
   }
   gameStarted = true;
   gamePaused = false;
+  document.body.dataset.playing = 'true';
+  hands.setVisible(true);
+  flashlight.visible = true;
+  beam.visible = true;
+  hands.setFlashlightEnabled(true);
   el('mainMenu').hidden = true;
   showMessage(t.start, 8);
   const audioUnlock = audio.unlock();
@@ -832,6 +947,14 @@ async function beginGame(continueSaved: boolean): Promise<void> {
 
 function setPaused(paused: boolean): void {
   gamePaused = paused;
+  if (paused) nearestInteractable = undefined;
+  document.body.dataset.playing = String(gameStarted && !paused);
+  hands.setVisible(
+    gameStarted &&
+    !paused &&
+    player.state !== 'HIDING' &&
+    player.state !== 'DEAD',
+  );
   el('pauseMenu').hidden = !paused;
   if (paused) document.exitPointerLock();
   else void renderer.domElement.requestPointerLock();
@@ -900,6 +1023,41 @@ function recordCollectionObjective(): void {
 }
 
 function interactWith(id: string): void {
+  if (id === 'facilityDoor') {
+    if (!facilityDoorOpen) {
+      if (!inventory.has('facility-key')) {
+        showMessage(t.needArchiveKey);
+        return;
+      }
+      setFacilityDoorOpen(true);
+      emit('door', 'environment', facilityDoor.position, 28);
+      showMessage(t.doorOpened);
+      void persistSnapshot().catch((error: unknown) => {
+        showMessage(`Save error: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }
+    return;
+  }
+  if (id === 'hideSpot') {
+    if (player.state === 'HIDING') {
+      player.setState('IDLE');
+      hands.setVisible(true);
+      flashlight.visible = flashlightBeforeHide;
+      beam.visible = flashlight.visible;
+      hands.setFlashlightEnabled(flashlight.visible);
+      showMessage(t.hideExited);
+    } else if (player.setState('HIDING')) {
+      flashlightBeforeHide = flashlight.visible;
+      flashlight.visible = false;
+      beam.visible = false;
+      hands.setFlashlightEnabled(false);
+      hands.setVisible(false);
+      showMessage(t.hideEntered);
+    } else {
+      showMessage(t.hideNeedStop);
+    }
+    return;
+  }
   if (id === 'note' && !inventory.has('station-note')) {
     if (!inventory.add('station-note')) {
       showMessage(t.inventoryFull);
@@ -1110,6 +1268,7 @@ addEventListener('keydown', (event) => {
   }
   if (mapDialog.open) return;
   if (!gameStarted || gamePaused || currentEnding !== null) return;
+  if (player.state === 'DEAD' || player.state === 'STUNNED') return;
   if (event.code === 'Tab') {
     event.preventDefault();
     renderInventory();
@@ -1122,8 +1281,11 @@ addEventListener('keydown', (event) => {
     return;
   }
   if (event.code === 'KeyF' && !event.repeat) {
+    if (player.state === 'HIDING') return;
     flashlight.visible = !flashlight.visible;
     beam.visible = flashlight.visible;
+    hands.setFlashlightEnabled(flashlight.visible);
+    hands.playAction('toggle');
     return;
   }
   if (event.code === 'Space' && !event.repeat) {
@@ -1135,13 +1297,15 @@ addEventListener('keydown', (event) => {
     return;
   }
   keys.add(event.code);
-  if (event.code === 'KeyQ' && near()?.id === 'radio') {
+  if (event.code === 'KeyQ' && near(true)?.id === 'radio') {
     slice.tune(-0.1);
+    hands.playAction('inspect');
     beep(340, 0.02);
   }
   if (event.code === 'KeyR') {
-    if (near()?.id === 'radio') {
+    if (near(true)?.id === 'radio') {
       slice.tune(0.1);
+      hands.playAction('inspect');
       beep(440, 0.02);
     } else if (inventory.has('battery-cell') && stats.flashlightBattery < 55) {
       inventory.remove('battery-cell');
@@ -1152,8 +1316,15 @@ addEventListener('keydown', (event) => {
   if (event.code !== 'KeyE' || event.repeat) {
     return;
   }
-  const id = near();
-  if (id) interactionSystem.interact(id.id);
+  if (player.state === 'HIDING') {
+    interactWith('hideSpot');
+    hands.playAction('interact');
+    return;
+  }
+  const id = near(true);
+  if (id && interactionSystem.interact(id.id)) {
+    hands.playAction(id.id === 'note' || id.id === 'report' || id.id === 'terminal' ? 'inspect' : 'interact');
+  }
 });
 
 renderer.domElement.addEventListener('click', () => {
@@ -1164,9 +1335,12 @@ renderer.domElement.addEventListener('click', () => {
   }
 });
 addEventListener('mousemove', (event) => {
-  if (document.pointerLockElement) {
-    view.rotateLook(-event.movementX * 0.0025, -event.movementY * 0.002);
+  if (document.pointerLockElement === renderer.domElement && gameStarted && !gamePaused) {
+    view.rotateLook(-event.movementX * mouseSensitivity, -event.movementY * mouseSensitivity);
   }
+});
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement !== renderer.domElement) keys.clear();
 });
 
 const key = (code: string) => (keys.has(code) ? 1 : 0);
@@ -1181,6 +1355,24 @@ const loop = new GameLoop({
       return;
     }
     gameSeconds += dt;
+    if (recoveryTimer > 0) {
+      recoveryTimer = Math.max(0, recoveryTimer - dt);
+      if (recoveryTimer === 0 && player.state === 'DEAD') {
+        stats.restore({ ...stats.snapshot(), health: 55, stability: Math.min(60, stats.stability) });
+        const safeSpawn = areaSpawn('radio-station');
+        player.teleport(new THREE.Vector3(safeSpawn.x, safeSpawn.y, safeSpawn.z), safeSpawn.yaw);
+        view.setLook(safeSpawn.yaw, 0);
+        player.stateMachine.reset('STUNNED');
+        recoveryTimer = 1.1;
+        currentArea = 'radio-station';
+        objectives.complete('reach-safe-room');
+      } else if (recoveryTimer === 0 && player.state === 'STUNNED') {
+        player.setState('IDLE');
+        hands.setVisible(true);
+        showMessage(t.caught, 6);
+      }
+    }
+    interactionRefresh = Math.max(0, interactionRefresh - dt);
     player.update(dt, {
       forward: key('KeyW') - key('KeyS'),
       strafe: key('KeyD') - key('KeyA'),
@@ -1189,12 +1381,6 @@ const loop = new GameLoop({
       interact: false,
     }, view.yaw);
     currentArea = areaAt(player.position.x, player.position.z);
-    if (currentArea === 'facility' && !inventory.has('facility-key')) {
-      player.position.x = 19.5;
-      player.velocity.x = 0;
-      showMessage(t.needArchiveKey, 3);
-      currentArea = 'forest';
-    }
     const safeRoom = isSafeRoom();
     if (revealNearbyMapContent()) {
       mapView.refresh(worldMapState(), mapLabels);
@@ -1229,31 +1415,63 @@ const loop = new GameLoop({
       if (slice.gensetOn) emit('generator', 'environment', things.genset.position, 56);
     }
     const listenerPosition = listener.position;
-    const toPlayer = player.getEyePosition();
-    const listenerOrigin = new THREE.Vector3(listenerPosition.x, listenerPosition.y, listenerPosition.z);
-    const sightVector = toPlayer.clone().sub(listenerOrigin);
+    listenerEye.set(listenerPosition.x, listenerPosition.y + 1.35, listenerPosition.z);
+    player.getEyePosition(playerEye);
+    sightVector.subVectors(playerEye, listenerEye);
+    const sightDistance = sightVector.length();
     const listenerGap = Math.hypot(sightVector.x, sightVector.z);
-    const sightRay = new THREE.Raycaster(listenerOrigin, sightVector.clone().normalize(), 0, listenerGap);
-    const blockedSight = sightRay.intersectObjects(statics, false).length > 0;
+    let blockedSight = false;
+    if (sightDistance > 1e-6) {
+      sightDirection.copy(sightVector).multiplyScalar(1 / sightDistance);
+      sightRay.set(listenerEye, sightDirection);
+      sightRay.far = sightDistance;
+      blockedSight = sightRay.intersectObjects(statics, false).length > 0;
+      const dynamicHit = dynamicColliders.raycast(listenerEye, sightDirection, sightDistance);
+      blockedSight ||= dynamicHit !== null && dynamicHit.distance < sightDistance - 0.05;
+    }
+    const withinListenerFov = isWithinHorizontalFieldOfView(
+      listenerEye,
+      listenerFacing,
+      playerEye,
+      Math.PI / 2,
+    );
+    listenerPreviousPosition.set(listenerPosition.x, listenerPosition.y, listenerPosition.z);
     listener.update(
       dt,
       { x: player.position.x, y: player.position.y, z: player.position.z },
-      !blockedSight && listenerGap < 7 && !safeRoom,
+      !blockedSight &&
+      withinListenerFov &&
+      listenerGap < 7 &&
+      !safeRoom &&
+      player.state !== 'HIDING' &&
+      player.state !== 'DEAD',
       slice.gensetOn,
       gameSeconds,
     );
-    if (listenerGap < 0.9 && slice.gensetOn && !safeRoom) {
+    const listenerMoveX = listener.position.x - listenerPreviousPosition.x;
+    const listenerMoveZ = listener.position.z - listenerPreviousPosition.z;
+    if (Math.hypot(listenerMoveX, listenerMoveZ) > 0.02) {
+      listenerFacing.set(listenerMoveX, 0, listenerMoveZ).normalize();
+    }
+    if (
+      listenerGap < 0.9 &&
+      slice.gensetOn &&
+      !safeRoom &&
+      player.state !== 'HIDING' &&
+      player.state !== 'DEAD' &&
+      player.state !== 'STUNNED'
+    ) {
       const dead = stats.damage(28 * dt);
       stats.frighten(1.5 * dt);
       if (dead) {
         failedEncounters += 1;
-        stats.restore({ ...stats.snapshot(), health: 55, stability: Math.min(60, stats.stability) });
-        const safeSpawn = areaSpawn('radio-station');
-        player.teleport(new THREE.Vector3(safeSpawn.x, safeSpawn.y, safeSpawn.z), safeSpawn.yaw);
-        currentArea = 'radio-station';
+        player.setState('DEAD');
+        recoveryTimer = 0.75;
+        keys.clear();
+        hands.playAction('stun');
+        hands.setVisible(false);
         listener.retreat(gameSeconds);
-        objectives.complete('reach-safe-room');
-        showMessage(t.caught, 6);
+        showMessage(t.caught, 2);
       }
     }
     const dangerDistance = Math.hypot(listener.position.x - player.position.x, listener.position.z - player.position.z);
@@ -1261,7 +1479,8 @@ const loop = new GameLoop({
       stats.frighten(dt * (12 - dangerDistance) * 0.45);
     }
     if (slice.won && safeRoom) completeObjective('reach-safe-room');
-    audio.setListenerPosition(player.getEyePosition());
+    audio.setListenerPosition(camera.position);
+    audio.setListenerOrientation(view.getLookDirection(audioForward), camera.up);
     if (!batteryPickupPlaced && player.position.distanceTo(props.battery.position) > 2) {
       batteryPickupPlaced = false;
     }
@@ -1296,25 +1515,14 @@ const loop = new GameLoop({
   render: (_alpha, dt) => {
     const speed = Math.hypot(player.velocity.x, player.velocity.z);
     const safeRoom = isSafeRoom();
-    const next = speed < 0.1 ? act.Idle : player.state === 'RUNNING' ? act.Run : act.Walk;
-    if (next !== current) {
-      next.reset().play();
-      current.crossFadeTo(next, 0.2, false);
-      current = next;
-    }
-    act.Walk.timeScale = speed / 1.413;
-    act.Run.timeScale = speed / 3.534;
-    mixer.update(dt);
-    view.update(dt, speed / 3.9);
+    view.update(dt, speed / 3.9, player.eyeHeight);
+    hands.update(dt, speed / 3.9);
     if (mapDialog.open) {
       const state = worldMapState();
       mapView.updatePlayer(state.player, state.objective);
     }
     ghost.position.set(listener.position.x, 0, listener.position.z);
-    ghost.rotation.y = Math.atan2(
-      listener.position.x - player.position.x,
-      listener.position.z - player.position.z,
-    );
+    ghost.rotation.y = Math.atan2(-listenerFacing.x, -listenerFacing.z);
     ghost.visible = slice.gensetOn;
     const reducedMotion = prefersReducedMotion.matches || reduceMotionSetting.checked;
     const flicker = !reducedMotion && Math.sin(clock * 5.2) > 0.985 ? 0.42 : 1;
@@ -1332,7 +1540,10 @@ const loop = new GameLoop({
     flashlight.intensity = 42 * lowBatteryCut;
     beamMaterial.opacity = lowBatteryCut < 1 ? 0.012 : 0.035;
     const id = near();
-    el('prompt').textContent = id ? t[id.prompt] : '';
+    el('prompt').textContent = !id ? '' : id.id === 'facilityDoor'
+      ? inventory.has('facility-key') ? t.facilityDoor : t.facilityDoorLocked
+      : id.id === 'hideSpot' && player.state === 'HIDING' ? t.hideExit
+        : t[id.prompt];
     el('msg').textContent = message;
     el('warning').textContent = visualDanger > 0.08 ? t.interference : '';
     el('warning').style.opacity = String(visualDanger);

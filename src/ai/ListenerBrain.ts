@@ -24,6 +24,22 @@ export interface ListenerPathfinder {
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
 const copy = (point: Vec3): Vec3 => ({ x: point.x, y: point.y, z: point.z });
 
+export function isWithinHorizontalFieldOfView(
+  observer: Vec3,
+  forward: Vec3,
+  target: Vec3,
+  fovRadians: number,
+): boolean {
+  const forwardLength = Math.hypot(forward.x, forward.z);
+  const targetX = target.x - observer.x;
+  const targetZ = target.z - observer.z;
+  const targetLength = Math.hypot(targetX, targetZ);
+  if (!Number.isFinite(fovRadians) || forwardLength <= 1e-8 || targetLength <= 1e-8) return false;
+  const halfFov = Math.max(0, Math.min(Math.PI * 2, fovRadians)) / 2;
+  const facingDot = (forward.x * targetX + forward.z * targetZ) / (forwardLength * targetLength);
+  return facingDot >= Math.cos(halfFov);
+}
+
 export class ListenerBrain {
   state: ListenerState = 'DORMANT';
   position: Vec3;
