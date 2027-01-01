@@ -14,8 +14,8 @@ export interface PlayerInputState {
 }
 
 export const PLAYER_MOVEMENT = {
-  walkSpeed: 3.2,
-  runSpeed: 5.4,
+  walkSpeed: 1.7,
+  runSpeed: 3.9,
   crouchSpeed: 1.6,
   acceleration: 18,
   deceleration: 24,
@@ -88,6 +88,7 @@ export class PlayerController {
   private readonly localRay = new THREE.Ray();
   private readonly hitPoint = new THREE.Vector3();
   private readonly hitNormal = new THREE.Vector3();
+  private sidestepCooldown = 0;
 
   constructor(options: PlayerControllerOptions = {}) {
     this.object = new THREE.Group();
@@ -156,6 +157,7 @@ export class PlayerController {
       return;
     }
     const step = Math.min(dt, PLAYER_MOVEMENT.maxStepDt);
+    this.sidestepCooldown = Math.max(0, this.sidestepCooldown - step);
 
     this.updateLocomotionState(input);
 
@@ -247,6 +249,28 @@ export class PlayerController {
     this.object.rotation.y = yaw;
     this.velocity.set(0, 0, 0);
     this.grounded = false;
+  }
+
+  get canPanicSidestep(): boolean {
+    return this.sidestepCooldown <= 0 && this.stateMachine.state !== 'DEAD' &&
+      this.stateMachine.state !== 'STUNNED' && this.stateMachine.state !== 'HIDING';
+  }
+
+  panicSidestep(direction: THREE.Vector3): boolean {
+    if (!this.canPanicSidestep || !Number.isFinite(direction.x) || !Number.isFinite(direction.z)) {
+      return false;
+    }
+    const length = Math.hypot(direction.x, direction.z);
+    if (length <= 1e-6) return false;
+    this.velocity.set(direction.x / length * 7.2, 0, direction.z / length * 7.2);
+    const height = this.stateMachine.state === 'CROUCHING'
+      ? PLAYER_MOVEMENT.crouchHeight
+      : PLAYER_MOVEMENT.standingHeight;
+    this.resolveHorizontalMotion(0.19, height);
+    this.velocity.x = 0;
+    this.velocity.z = 0;
+    this.sidestepCooldown = 2;
+    return true;
   }
 
   /** Release internal references only; never disposes shared world assets. */

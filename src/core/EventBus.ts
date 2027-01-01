@@ -11,11 +11,14 @@ export type SoundType = 'footstep' | 'generator' | 'door' | 'radio' | 'mimic';
 export type SoundSource = 'player' | 'environment' | 'listener_mimic';
 
 export interface SoundEvent {
+  readonly id?: string;
   readonly type: SoundType;
   readonly position: Vec3;
   readonly radius: number;
   readonly intensity: number;
   readonly source: SoundSource;
+  readonly timestamp?: number;
+  readonly falseEvent?: boolean;
 }
 
 export type MentalZone = 'CALM' | 'SHAKEN' | 'CRITICAL';

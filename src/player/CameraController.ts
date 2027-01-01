@@ -166,6 +166,8 @@ export class CameraController {
   private readonly hitPoint = new THREE.Vector3();
   private readonly targetQuaternion = new THREE.Quaternion();
   private readonly lookMatrix = new THREE.Matrix4();
+  private swayPhase = 0;
+  private movementSwayEnabled = true;
 
   constructor(options: CameraControllerOptions) {
     this.camera = options.camera;
@@ -206,6 +208,10 @@ export class CameraController {
     if (Number.isFinite(pitch)) {
       this.pitch = clamp(pitch, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
     }
+  }
+
+  setMovementSwayEnabled(enabled: boolean): void {
+    this.movementSwayEnabled = enabled;
   }
 
   /**
@@ -284,6 +290,14 @@ export class CameraController {
     }
 
     this.camera.position.copy(this.smoothedPosition);
+    if (this.movementSwayEnabled && speedRatio > 0.02) {
+      this.swayPhase += step * (7 + 4 * clamp(speedRatio, 0, 1));
+      const amplitude = Math.min(speedRatio, 1);
+      this.camera.position.addScaledVector(this.right, Math.sin(this.swayPhase) * 0.012 * amplitude);
+      this.camera.position.y += (1 - Math.cos(this.swayPhase * 2)) * 0.008 * amplitude;
+    } else if (!this.movementSwayEnabled) {
+      this.swayPhase = 0;
+    }
     this.lookMatrix.lookAt(this.smoothedPosition, this.smoothedLookTarget, WORLD_UP);
     this.targetQuaternion.setFromRotationMatrix(this.lookMatrix);
     this.camera.quaternion.slerp(this.targetQuaternion, rotationAlpha);
