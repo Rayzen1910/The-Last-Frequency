@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import type { WorldPoint } from '../../world/AreaLayout';
 import {
   MAP_TERRAIN,
@@ -6,9 +6,7 @@ import {
   MAP_JUNCTIONS,
   pointInPolygon,
   polygonContainsPolygon,
-  isInWorldBounds,
 } from '../../world/MapDetail';
-import type { GameArea } from '../../gameplay/SaveGame';
 import { AREA_LAYOUTS, WORLD_BOUNDS, areaPolygon } from '../../world/AreaLayout';
 
 describe('MapDetail — terrain and features', () => {
@@ -48,9 +46,10 @@ describe('MapDetail — terrain and features', () => {
       const rectPoints = areaPolygon(area);
       // The terrain must contain all four rectangle corners
       for (const corner of rectPoints) {
-        expect(pointInPolygon(corner, terrainPoints))
-          .withContext(`corner ${JSON.stringify(corner)} for area ${area.id}`)
-          .toBe(true);
+        expect(
+          pointInPolygon(corner, terrainPoints),
+          `corner ${JSON.stringify(corner)} for area ${area.id}`,
+        ).toBe(true);
       }
       // Convenience: polygonContainsPolygon should also pass
       expect(polygonContainsPolygon(terrainPoints, rectPoints)).toBe(true);
@@ -85,9 +84,10 @@ describe('MapDetail — terrain and features', () => {
       if (feature.kind === 'canopy') {
         // All vertices of the canopy polygon must be inside the forest terrain polygon
         for (const vertex of feature.points) {
-          expect(pointInPolygon(vertex, forestTerrain.points))
-            .withContext(`canopy ${feature.id} vertex ${JSON.stringify(vertex)}`)
-            .toBe(true);
+          expect(
+            pointInPolygon(vertex, forestTerrain.points),
+            `canopy ${feature.id} vertex ${JSON.stringify(vertex)}`,
+          ).toBe(true);
         }
       }
     }
@@ -169,6 +169,3 @@ describe('MapDetail — terrain and features', () => {
     });
   });
 });
-
-// Helper type for the test (GameArea is imported from AreaLayout)
-type GameArea = 'radio-station' | 'village' | 'forest' | 'facility';

@@ -14,9 +14,8 @@
  *  - pointInPolygon / polygonContainsPolygon: deterministic helpers for tests.
  */
 
-/* eslint-disable */
 import type { GameArea } from '../gameplay/SaveGame';
-import type { WorldPoint, AreaLayout } from './AreaLayout';
+import { WORLD_BOUNDS, type WorldPoint } from './AreaLayout';
 
 export type MapTerrain = {
   readonly area: GameArea;
@@ -42,98 +41,99 @@ export type MapJunction = {
 // rectangle returned by areaPolygon(areaLayout) for that area.
 // All vertices stay inside WORLD_BOUNDS: x [-84, 70], z [-84, 20].
 //
-// Design: each polygon is an organic silhouette that extends well beyond
-// its corresponding gameplay rectangle, guaranteeing containment. The rectangle
-// corners are guaranteed inside because the polygon extends far enough in all
-// directions. No `three` imports; this is pure display data.
+// Design: each polygon is a 16-vertex superellipse (exponent n = 4, margin = 3)
+// generated in the area's local space and mapped through worldFromLocal(area, lx, lz).
+// For hw/hd inside a=hw+3, b=hd+3: |hw/a|^4 + |hd/b|^4 <= 0.94 <= 1, guaranteeing
+// containment of all four gameplay rectangle corners without self-intersection.
+// Terrain polygons are map-only display data and MUST NOT be used by `areaAt`.
 // -------------------------------------------------------
 
 // ----- Radio-station: center (0,0), rotation PI, 20x32 -----
 // Gameplay rectangle: x [-10, 10], z [-16, 16]
-// Terrain extends well beyond: x [-15, 15], z [-20, 20]
+// Terrain envelope (superellipse a=13, b=19, n=4): x [-13, 13], z [-19, 19]
 const RADIO_STATION_POINTS: readonly WorldPoint[] = [
-  { x: -15, z: -18 },
-  { x: -18, z: -12 },
-  { x: -15, z: -8 },
-  { x: -10, z: -15 },
-  { x: -15, z: -2 },
-  { x: -10, z:  8 },
-  { x:  0, z: 15 },
-  { x:  10, z:  8 },
-  { x:  15, z: -2 },
-  { x:  15, z: -8 },
-  { x:  18, z: -12 },
-  { x:  15, z: -18 },
-  { x:  15, z:  18 },
-  { x:  0, z: 17 },
-  { x: -15, z:  15 },
-  { x: -18, z:  12 },
+  { x: -13, z: 0 },
+  { x: -12.5, z: -11.75 },
+  { x: -10.93, z: -15.98 },
+  { x: -8.04, z: -18.26 },
+  { x: 0, z: -19 },
+  { x: 8.04, z: -18.26 },
+  { x: 10.93, z: -15.98 },
+  { x: 12.5, z: -11.75 },
+  { x: 13, z: 0 },
+  { x: 12.5, z: 11.75 },
+  { x: 10.93, z: 15.98 },
+  { x: 8.04, z: 18.26 },
+  { x: 0, z: 19 },
+  { x: -8.04, z: 18.26 },
+  { x: -10.93, z: 15.98 },
+  { x: -12.5, z: 11.75 },
 ];
 
 // ----- Village: center (-40,-20), rotation -PI/4, 26x32 -----
-// Gameplay rectangle roughly: x [-60, -20], z [-40, 0]
-// Terrain extends well beyond: x [-70, -10], z [-50, 10]
+// Gameplay rectangle: rotated corners worldFromLocal('village', ±13, ±16)
+// Terrain envelope (superellipse a=16, b=19, n=4): x [-60.81, -19.19], z [-40.81, 0.81]
 const VILLAGE_POINTS: readonly WorldPoint[] = [
-  { x: -70, z: -45 },
-  { x: -65, z: -35 },
-  { x: -55, z: -30 },
-  { x: -45, z: -25 },
-  { x: -35, z: -20 },
-  { x: -30, z: -10 },
-  { x: -20, z: -5 },
-  { x: -10, z:  5 },
-  { x:  -5, z: 15 },
-  { x:   5, z: 15 },
-  { x:  15, z:  8 },
-  { x:  20, z:  5 },
-  { x:  30, z: -5 },
-  { x:  35, z: -15 },
-  { x:  40, z: -25 },
-  { x:  45, z: -35 },
+  { x: -28.69, z: -8.69 },
+  { x: -37.44, z: -0.81 },
+  { x: -41.78, z: 0.81 },
+  { x: -45.91, z: -0.09 },
+  { x: -53.44, z: -6.56 },
+  { x: -59.91, z: -14.09 },
+  { x: -60.81, z: -18.22 },
+  { x: -59.19, z: -22.56 },
+  { x: -51.31, z: -31.31 },
+  { x: -42.56, z: -39.19 },
+  { x: -38.22, z: -40.81 },
+  { x: -34.09, z: -39.91 },
+  { x: -26.56, z: -33.44 },
+  { x: -20.09, z: -25.91 },
+  { x: -19.19, z: -21.78 },
+  { x: -20.81, z: -17.44 },
 ];
 
 // ----- Forest: center (-54,-55), rotation 0, 26x32 -----
 // Gameplay rectangle: x [-67, -41], z [-71, -39]
-// Terrain extends well beyond: x [-80, -20], z [-80, -20]
+// Terrain envelope (superellipse a=16, b=19, n=4): x [-70, -38], z [-74, -36]
 const FOREST_POINTS: readonly WorldPoint[] = [
-  { x: -80, z: -75 },
-  { x: -75, z: -65 },
-  { x: -65, z: -60 },
-  { x: -55, z: -55 },
-  { x: -50, z: -70 },
-  { x: -45, z: -70 },
-  { x: -40, z: -65 },
-  { x: -35, z: -60 },
-  { x: -30, z: -55 },
-  { x: -25, z: -45 },
-  { x: -20, z: -35 },
-  { x: -25, z: -20 },
-  { x: -30, z: -10 },
-  { x: -40, z: -5  },
-  { x: -50, z:  5  },
-  { x: -60, z: -5  },
+  { x: -38, z: -55 },
+  { x: -38.62, z: -43.25 },
+  { x: -40.55, z: -39.02 },
+  { x: -44.1, z: -36.74 },
+  { x: -54, z: -36 },
+  { x: -63.9, z: -36.74 },
+  { x: -67.45, z: -39.02 },
+  { x: -69.38, z: -43.25 },
+  { x: -70, z: -55 },
+  { x: -69.38, z: -66.75 },
+  { x: -67.45, z: -70.98 },
+  { x: -63.9, z: -73.26 },
+  { x: -54, z: -74 },
+  { x: -44.1, z: -73.26 },
+  { x: -40.55, z: -70.98 },
+  { x: -38.62, z: -66.75 },
 ];
 
 // ----- Facility: center (33,-55), rotation 0, 26x32 -----
 // Gameplay rectangle: x [20, 46], z [-71, -39]
-// Terrain extends well beyond: x [10, 60], z [-80, -20]
+// Terrain envelope (superellipse a=16, b=19, n=4): x [17, 49], z [-74, -36]
 const FACILITY_POINTS: readonly WorldPoint[] = [
-  { x: 10, z: -80 },
-  { x: 20, z: -70 },
-  { x: 30, z: -65 },
-  { x: 40, z: -60 },
-  { x: 50, z: -65 },
-  { x: 60, z: -70 },
-  { x: 65, z: -60 },
-  { x: 65, z: -40 },
-  { x: 60, z: -20 },
-  { x: 50, z: -10 },
-  { x: 40, z:   5 },
-  { x: 30, z:   5 },
-  { x: 20, z: -10 },
-  { x: 15, z: -20 },
-  { x: 10, z: -35 },
-  { x: 15, z: -50 },
+  { x: 49, z: -55 },
+  { x: 48.38, z: -43.25 },
+  { x: 46.45, z: -39.02 },
+  { x: 42.9, z: -36.74 },
+  { x: 33, z: -36 },
+  { x: 23.1, z: -36.74 },
+  { x: 19.55, z: -39.02 },
+  { x: 17.62, z: -43.25 },
+  { x: 17, z: -55 },
+  { x: 17.62, z: -66.75 },
+  { x: 19.55, z: -70.98 },
+  { x: 23.1, z: -73.26 },
+  { x: 33, z: -74 },
+  { x: 42.9, z: -73.26 },
+  { x: 46.45, z: -70.98 },
+  { x: 48.38, z: -66.75 },
 ];
 
 // Verify vertex counts
@@ -193,172 +193,185 @@ const RIDGE_NORTH_FOREST_POINTS: readonly WorldPoint[] = [
   { x: -54, z: -30 },
 ];
 
-// 10–18 canopy polygons, each 8–14 vertices, scattered INSIDE the forest terrain.
-// Each canopy is ~3–7 world units across. They must all lie fully inside
-// the forest terrain polygon (all their vertices inside forest.points).
-// We place them in the forest area.
-
-const CANOPY_POLYGONS: readonly WorldPoint[][] = [
-  // Canopy 1: upper-left area of forest
+// 15 canopy polygons, each 8–10 vertices, ~4–5.6 world units across.
+// All vertices lie strictly inside FOREST_POINTS (superellipse a=16, b=19, n=4
+// centered at (-54, -55)).
+const ALL_CANOPY_POLYGONS: readonly (readonly WorldPoint[])[] = [
+  // Canopy 1: 8 vertices
   [
-    { x: -62, z: -58 },
-    { x: -65, z: -60 },
-    { x: -67, z: -62 },
-    { x: -66, z: -65 },
-    { x: -62, z: -64 },
-    { x: -58, z: -63 },
-    { x: -55, z: -60 },
-    { x: -54, z: -58 },
+    { x: -60.4, z: -66 },
+    { x: -61.05, z: -64.2 },
+    { x: -63, z: -63.79 },
+    { x: -64.92, z: -64.22 },
+    { x: -65.65, z: -66 },
+    { x: -64.71, z: -67.58 },
+    { x: -63, z: -68.58 },
+    { x: -61.22, z: -67.65 },
   ],
-  // Canopy 2: upper-mid area
+  // Canopy 2: 9 vertices
   [
-    { x: -55, z: -55 },
-    { x: -58, z: -57 },
-    { x: -60, z: -59 },
-    { x: -59, z: -62 },
-    { x: -56, z: -63 },
-    { x: -53, z: -60 },
-    { x: -52, z: -58 },
-    { x: -54, z: -55 },
+    { x: -54.44, z: -66 },
+    { x: -55.18, z: -64.6 },
+    { x: -56.6, z: -63.94 },
+    { x: -58.3, z: -63.94 },
+    { x: -59.13, z: -65.29 },
+    { x: -59.24, z: -66.75 },
+    { x: -58.28, z: -68.03 },
+    { x: -56.62, z: -68 },
+    { x: -55.08, z: -67.47 },
   ],
-  // Canopy 3: upper-right area (but still inside forest)
+  // Canopy 3: 8 vertices
   [
-    { x: -48, z: -52 },
-    { x: -51, z: -54 },
-    { x: -53, z: -56 },
-    { x: -52, z: -59 },
-    { x: -49, z: -60 },
-    { x: -46, z: -58 },
-    { x: -45, z: -55 },
-    { x: -47, z: -53 },
+    { x: -47, z: -65 },
+    { x: -48.17, z: -63.49 },
+    { x: -50, z: -62.64 },
+    { x: -52.06, z: -63.31 },
+    { x: -52.58, z: -65 },
+    { x: -52.11, z: -66.73 },
+    { x: -50, z: -67.28 },
+    { x: -48.13, z: -66.54 },
   ],
-  // Canopy 4: left-central area
+  // Canopy 4: 10 vertices
   [
-    { x: -66, z: -48 },
-    { x: -68, z: -50 },
-    { x: -69, z: -53 },
-    { x: -67, z: -55 },
-    { x: -65, z: -54 },
-    { x: -63, z: -52 },
-    { x: -62, z: -50 },
-    { x: -64, z: -48 },
+    { x: -42.78, z: -65 },
+    { x: -43.34, z: -63.68 },
+    { x: -44.27, z: -62.54 },
+    { x: -45.65, z: -62.8 },
+    { x: -46.73, z: -63.63 },
+    { x: -47.36, z: -65 },
+    { x: -46.65, z: -66.31 },
+    { x: -45.69, z: -67.33 },
+    { x: -44.29, z: -67.38 },
+    { x: -43.36, z: -66.3 },
   ],
-  // Canopy 5: lower-left area inside forest
+  // Canopy 5: 8 vertices
   [
-    { x: -68, z: -42 },
-    { x: -70, z: -44 },
-    { x: -71, z: -47 },
-    { x: -69, z: -49 },
-    { x: -67, z: -47 },
-    { x: -65, z: -45 },
-    { x: -64, z: -43 },
-    { x: -66, z: -41 },
+    { x: -61.75, z: -60 },
+    { x: -62.3, z: -58.16 },
+    { x: -64, z: -57.25 },
+    { x: -65.56, z: -58.31 },
+    { x: -66.51, z: -60 },
+    { x: -65.73, z: -61.87 },
+    { x: -64, z: -62.42 },
+    { x: -62.17, z: -61.98 },
   ],
-  // Canopy 6: central area
+  // Canopy 6: 9 vertices
   [
-    { x: -58, z: -45 },
-    { x: -60, z: -47 },
-    { x: -62, z: -49 },
-    { x: -61, z: -52 },
-    { x: -59, z: -53 },
-    { x: -57, z: -51 },
-    { x: -56, z: -49 },
-    { x: -58, z: -47 },
+    { x: -55.6, z: -60 },
+    { x: -55.87, z: -58.28 },
+    { x: -57.55, z: -57.57 },
+    { x: -59.24, z: -57.94 },
+    { x: -60.64, z: -59.08 },
+    { x: -60.3, z: -60.81 },
+    { x: -59.29, z: -62.16 },
+    { x: -57.52, z: -62.62 },
+    { x: -56.17, z: -61.48 },
   ],
-  // Canopy 7: right-central area
+  // Canopy 7: 8 vertices
   [
-    { x: -50, z: -44 },
-    { x: -52, z: -46 },
-    { x: -54, z: -48 },
-    { x: -53, z: -51 },
-    { x: -51, z: -51 },
-    { x: -49, z: -49 },
-    { x: -48, z: -46 },
+    { x: -49.75, z: -59 },
+    { x: -50.26, z: -57.33 },
+    { x: -52, z: -56.96 },
+    { x: -53.67, z: -57.4 },
+    { x: -54.39, z: -59 },
+    { x: -53.5, z: -60.43 },
+    { x: -52, z: -61.34 },
+    { x: -50.39, z: -60.54 },
   ],
-  // Canopy 8: lower-mid area
+  // Canopy 8: 10 vertices
   [
-    { x: -62, z: -38 },
-    { x: -65, z: -40 },
-    { x: -67, z: -42 },
-    { x: -66, z: -45 },
-    { x: -64, z: -44 },
-    { x: -62, z: -42 },
-    { x: -60, z: -40 },
-    { x: -58, z: -38 },
+    { x: -43.16, z: -59 },
+    { x: -43.79, z: -57.63 },
+    { x: -45.22, z: -56.96 },
+    { x: -46.9, z: -56.64 },
+    { x: -48.1, z: -57.7 },
+    { x: -48.63, z: -59 },
+    { x: -48.35, z: -60.45 },
+    { x: -46.77, z: -61.03 },
+    { x: -45.15, z: -61.23 },
+    { x: -43.72, z: -60.41 },
   ],
-  // Canopy 9: small one near the clearing
+  // Canopy 9: 8 vertices
   [
-    { x: -57, z: -35 },
-    { x: -59, z: -37 },
-    { x: -60, z: -39 },
-    { x: -59, z: -41 },
-    { x: -57, z: -40 },
-    { x: -56, z: -38 },
+    { x: -60.3, z: -54 },
+    { x: -61.34, z: -52.41 },
+    { x: -63, z: -51.59 },
+    { x: -64.87, z: -52.2 },
+    { x: -65.3, z: -54 },
+    { x: -64.85, z: -55.78 },
+    { x: -63, z: -56.44 },
+    { x: -61.35, z: -55.58 },
   ],
-  // Canopy 10: another small one
+  // Canopy 10: 9 vertices
   [
-    { x: -53, z: -33 },
-    { x: -55, z: -35 },
-    { x: -56, z: -37 },
-    { x: -55, z: -39 },
-    { x: -53, z: -38 },
-    { x: -52, z: -36 },
+    { x: -54.52, z: -53 },
+    { x: -55.3, z: -51.46 },
+    { x: -56.55, z: -50.26 },
+    { x: -58.18, z: -50.78 },
+    { x: -59.15, z: -52.15 },
+    { x: -59.44, z: -53.96 },
+    { x: -58.13, z: -55.12 },
+    { x: -56.58, z: -55.55 },
+    { x: -55.05, z: -54.77 },
   ],
-];
-
-// Extra canopy polygons to reach 10-18 range (total 15)
-const EXTRA_CANOPIES: readonly WorldPoint[][] = [
-  // Canopy 11: tight group
+  // Canopy 11: 8 vertices
   [
-    { x: -61, z: -32 },
-    { x: -63, z: -34 },
-    { x: -64, z: -36 },
-    { x: -62, z: -38 },
-    { x: -60, z: -37 },
-    { x: -59, z: -35 },
+    { x: -47.51, z: -53 },
+    { x: -48.2, z: -51.34 },
+    { x: -50, z: -50.43 },
+    { x: -51.7, z: -51.43 },
+    { x: -52.67, z: -53 },
+    { x: -51.91, z: -54.76 },
+    { x: -50, z: -55.21 },
+    { x: -48.04, z: -54.81 },
   ],
-  // Canopy 12: another group
+  // Canopy 12: 9 vertices
   [
-    { x: -56, z: -28 },
-    { x: -58, z: -30 },
-    { x: -59, z: -32 },
-    { x: -57, z: -34 },
-    { x: -55, z: -33 },
-    { x: -54, z: -31 },
+    { x: -42.88, z: -52 },
+    { x: -43.14, z: -50.31 },
+    { x: -44.6, z: -49.52 },
+    { x: -46.08, z: -49.98 },
+    { x: -47.33, z: -51.08 },
+    { x: -47.08, z: -52.82 },
+    { x: -46.12, z: -54.11 },
+    { x: -44.57, z: -54.64 },
+    { x: -43.37, z: -53.49 },
   ],
-  // Canopy 13: scattered
+  // Canopy 13: 8 vertices
   [
-    { x: -49, z: -30 },
-    { x: -51, z: -32 },
-    { x: -52, z: -34 },
-    { x: -51, z: -36 },
-    { x: -49, z: -35 },
-    { x: -48, z: -33 },
+    { x: -59.51, z: -47 },
+    { x: -60.02, z: -45.32 },
+    { x: -62, z: -44.94 },
+    { x: -63.85, z: -45.44 },
+    { x: -64.75, z: -47 },
+    { x: -63.69, z: -48.43 },
+    { x: -62, z: -49.31 },
+    { x: -60.14, z: -48.58 },
   ],
-  // Canopy 14: 
+  // Canopy 14: 10 vertices
   [
-    { x: -46, z: -27 },
-    { x: -48, z: -29 },
-    { x: -49, z: -31 },
-    { x: -48, z: -33 },
-    { x: -46, z: -32 },
-    { x: -45, z: -30 },
+    { x: -52.11, z: -46 },
+    { x: -52.66, z: -44.48 },
+    { x: -54.2, z: -43.8 },
+    { x: -55.93, z: -43.46 },
+    { x: -57.23, z: -44.55 },
+    { x: -57.67, z: -46 },
+    { x: -57.45, z: -47.59 },
+    { x: -55.81, z: -48.24 },
+    { x: -54.14, z: -48.37 },
+    { x: -52.6, z: -47.56 },
   ],
-  // Canopy 15: 
+  // Canopy 15: 8 vertices
   [
-    { x: -63, z: -25 },
-    { x: -65, z: -27 },
-    { x: -66, z: -29 },
-    { x: -64, z: -31 },
-    { x: -62, z: -30 },
-    { x: -61, z: -28 },
+    { x: -44.3, z: -46 },
+    { x: -45.31, z: -44.45 },
+    { x: -47, z: -43.75 },
+    { x: -48.89, z: -44.26 },
+    { x: -49.31, z: -46 },
+    { x: -48.82, z: -47.67 },
+    { x: -47, z: -48.38 },
+    { x: -45.37, z: -47.5 },
   ],
-];
-
-// Combine: 10 + 5 extra = 15 canopy features (within 10-18 range)
-const ALL_CANOPY_POLYGONS: readonly WorldPoint[][] = [
-  ...CANOPY_POLYGONS,
-  ...EXTRA_CANOPIES,
 ];
 
 export const MAP_FEATURES: readonly MapFeature[] = [
@@ -396,7 +409,7 @@ export const MAP_FEATURES: readonly MapFeature[] = [
       { x: -45, z: -23 },
       { x: -47, z: -21 },
       { x: -49, z: -21 },
-    ].flat(),
+    ],
   },
   // Ridge/relief bands north of the forest
   {
@@ -406,7 +419,7 @@ export const MAP_FEATURES: readonly MapFeature[] = [
     points: RIDGE_NORTH_FOREST_POINTS,
   },
   // Canopy features: 15 irregular polygons inside the forest terrain
-  ...ALL_CANOPY_POLYGONS.map((points, i) => ({
+  ...ALL_CANOPY_POLYGONS.map((points, i): MapFeature => ({
     id: `canopy-${i + 1}`,
     area: 'forest',
     kind: 'canopy',
@@ -414,7 +427,7 @@ export const MAP_FEATURES: readonly MapFeature[] = [
   })),
 ];
 
-// Verify canopy count: 10 + 5 = 15 ✐ (within 10-18 range)
+// Verify canopy count: 15 (within 10-18 range)
 
 // -------------------------------------------------------
 // MAP_JUNCTIONS — named navigation nodes
@@ -495,7 +508,7 @@ export function pointInPolygon(
   let minX = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let minZ = Number.POSITIVE_INFINITY;
-  let maxZ = Number.POSITIVE_INFINITY;
+  let maxZ = Number.NEGATIVE_INFINITY;
   for (const v of polygon) {
     if (v.x < minX) minX = v.x;
     if (v.x > maxX) maxX = v.x;
@@ -590,6 +603,5 @@ export function polygonContainsPolygon(
  * in tests.
  */
 export function isInWorldBounds(p: WorldPoint): boolean {
-  const b = WORLD_BOUNDS; // accessed at runtime from AreaLayout
-  return p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ;
+  return p.x >= WORLD_BOUNDS.minX && p.x <= WORLD_BOUNDS.maxX && p.z >= WORLD_BOUNDS.minZ && p.z <= WORLD_BOUNDS.maxZ;
 }
