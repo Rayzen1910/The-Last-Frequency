@@ -17,6 +17,10 @@ export interface ListenerSnapshot {
   readonly confidence: number;
 }
 
+export interface ListenerPathfinder {
+  findPath(start: Vec3, goal: Vec3): readonly Vec3[];
+}
+
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
 const copy = (point: Vec3): Vec3 => ({ x: point.x, y: point.y, z: point.z });
 
@@ -26,10 +30,19 @@ export class ListenerBrain {
   lastKnownPlayer: Vec3 | null = null;
   confidence = 0;
   private goal: Vec3 | null = null;
+  private plannedGoal: Vec3 | null = null;
+  private route: Vec3[] = [];
+  private routeIndex = 0;
   private stateTime = 0;
   private lostTargetTime = 0;
 
-  constructor(start: Vec3, private readonly waypoints: readonly Vec3[]) {
+  constructor(
+    start: Vec3,
+    private readonly waypoints: readonly Vec3[],
+    private readonly pathfinder: ListenerPathfinder = {
+      findPath: (_start, goal) => [copy(goal)],
+    },
+  ) {
     this.position = copy(start);
   }
 
@@ -38,17 +51,17 @@ export class ListenerBrain {
     if (this.state === 'RECOVERING' || this.state === 'RETREATING') return;
     const range = event.radius * Math.min(1, event.intensity);
     if (distance(this.position, event.position) > range) return;
-    this.goal = copy(event.position);
+    if (!this.setGoal(event.position)) return;
     this.confidence = Math.max(this.confidence, Math.min(0.7, event.intensity * 0.65));
     this.state = 'INVESTIGATING';
-    this.stateTime = Math.max(0, nowSeconds);
+    this.stateTime = nowSeconds;
   }
 
   update(dt: number, player: Vec3, visible: boolean, enabled: boolean, nowSeconds: number): void {
     if (!Number.isFinite(dt) || dt <= 0) return;
     if (!enabled) {
       this.state = 'DORMANT';
-      this.goal = null;
+      this.clearGoal();
       this.confidence = 0;
       return;
     }
@@ -58,7 +71,7 @@ export class ListenerBrain {
     const gap = distance(this.position, player);
     if (visible && gap < 6) {
       this.lastKnownPlayer = copy(player);
-      this.goal = copy(player);
+      this.setGoal(player);
       this.confidence = Math.min(1, this.confidence + dt * 0.7);
       this.lostTargetTime = 0;
       this.state = this.confidence >= 0.65 ? 'CHASING' : 'STALKING';
@@ -66,13 +79,14 @@ export class ListenerBrain {
       this.lostTargetTime += dt;
       if (this.lostTargetTime >= 1.5) {
         this.state = 'SEARCHING';
-        this.goal = this.lastKnownPlayer ? copy(this.lastKnownPlayer) : null;
+        if (this.lastKnownPlayer) this.setGoal(this.lastKnownPlayer);
+        else this.clearGoal();
         this.stateTime = nowSeconds;
       }
     }
 
-    if (this.goal) {
-      const target = this.navigationTarget(this.goal);
+    if (this.routeIndex < this.route.length) {
+      const target = this.route[this.routeIndex];
       const remaining = distance(this.position, target);
       const speed = this.state === 'CHASING' ? 2.2 : this.state === 'STALKING' ? 0.85 : 1.25;
       const amount = Math.min(remaining, speed * dt);
@@ -84,35 +98,38 @@ export class ListenerBrain {
         };
       } else {
         this.position = copy(target);
-        const finalDistance = distance(target, this.goal);
-        if (finalDistance < 0.08) this.goal = null;
-        else this.position = copy(target);
-        if (this.state === 'INVESTIGATING') {
-          if (this.goal === null) {
-            this.state = 'SEARCHING';
-            this.stateTime = nowSeconds;
-          }
-        }
+        this.routeIndex += 1;
+      }
+    }
+    if (this.routeIndex >= this.route.length && this.route.length > 0) {
+      this.clearGoal();
+      if (this.state === 'INVESTIGATING') {
+        this.state = 'SEARCHING';
+        this.stateTime = nowSeconds;
       }
     }
 
     if (this.state === 'SEARCHING' && nowSeconds - this.stateTime > 4) {
-      this.goal = this.nearestWaypoint();
+      const waypoint = this.nearestWaypoint();
+      if (waypoint) this.setGoal(waypoint);
       this.state = this.goal ? 'ROAMING' : 'RECOVERING';
       this.stateTime = nowSeconds;
     } else if (this.state === 'ROAMING' && this.goal === null) {
-      this.goal = this.nearestWaypoint();
+      const waypoint = this.nearestWaypoint();
+      if (waypoint) this.setGoal(waypoint);
     } else if (this.state === 'ROAMING' && nowSeconds - this.stateTime > 8) {
       this.state = 'RECOVERING';
       this.stateTime = nowSeconds;
     } else if (this.state === 'RECOVERING' && nowSeconds - this.stateTime > 3) {
       this.state = 'ROAMING';
       this.stateTime = nowSeconds;
-      this.goal = this.nearestWaypoint();
+      const waypoint = this.nearestWaypoint();
+      if (waypoint) this.setGoal(waypoint);
     } else if (this.state === 'RETREATING' && nowSeconds - this.stateTime > 4) {
       this.state = 'RECOVERING';
       this.stateTime = nowSeconds;
-      this.goal = this.nearestWaypoint();
+      const waypoint = this.nearestWaypoint();
+      if (waypoint) this.setGoal(waypoint);
     }
   }
 
@@ -120,7 +137,8 @@ export class ListenerBrain {
     this.state = 'RETREATING';
     this.stateTime = nowSeconds;
     this.confidence = Math.min(this.confidence, 0.25);
-    this.goal = this.nearestWaypoint();
+    const waypoint = this.nearestWaypoint();
+    if (waypoint) this.setGoal(waypoint);
   }
 
   snapshot(): ListenerSnapshot {
@@ -138,16 +156,28 @@ export class ListenerBrain {
       distance(this.position, point) < distance(this.position, best) ? point : best));
   }
 
-  private navigationTarget(goal: Vec3): Vec3 {
-    const boundaries = [16, 48, 80];
-    if (Math.abs(goal.x - this.position.x) > 4) {
-      const direction = Math.sign(goal.x - this.position.x);
-      const boundary = direction > 0
-        ? boundaries.find((x) => x > this.position.x && x < goal.x)
-        : [...boundaries].reverse().find((x) => x < this.position.x && x > goal.x);
-      if (boundary !== undefined) return { x: boundary + direction * 0.5, y: 0, z: 0 };
-      if (Math.abs(this.position.z) > 0.5) return { x: this.position.x, y: 0, z: 0 };
+  private setGoal(goal: Vec3): boolean {
+    if (this.plannedGoal && this.routeIndex < this.route.length &&
+      distance(this.plannedGoal, goal) < 1.25) {
+      this.goal = copy(goal);
+      return true;
     }
-    return goal;
+    const route = this.pathfinder.findPath(this.position, goal);
+    if (route.length === 0 && distance(this.position, goal) > 0.08) {
+      this.clearGoal();
+      return false;
+    }
+    this.goal = copy(goal);
+    this.plannedGoal = copy(goal);
+    this.route = route.map(copy);
+    this.routeIndex = 0;
+    return true;
+  }
+
+  private clearGoal(): void {
+    this.goal = null;
+    this.plannedGoal = null;
+    this.route = [];
+    this.routeIndex = 0;
   }
 }

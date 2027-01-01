@@ -11,6 +11,7 @@ import { STRINGS } from './i18n/strings';
 import { AudioManager } from './audio/AudioManager';
 import { SoundEventManager } from './audio/SoundEventManager';
 import { ListenerBrain } from './ai/ListenerBrain';
+import { NavigationGrid, type NavigationObstacle } from './ai/NavigationGrid';
 import { Inventory } from './gameplay/Inventory';
 import { DifficultyManager, isDifficultyMode, ObjectiveManager, type ObjectiveId } from './gameplay/Progression';
 import { PlayerStats } from './gameplay/PlayerStats';
@@ -18,6 +19,7 @@ import { SaveGameManager, type EndingId, type GameArea } from './gameplay/SaveGa
 import { IndexedDBSaveAdapter } from './platform/SaveStorageAdapter';
 import { areaAt } from './world/AreaLayout';
 import { InteractionSystem } from './world/Interactable';
+import { createListenerModel } from './render/ListenerModel';
 
 const language = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'id';
 const t = STRINGS[language];
@@ -293,14 +295,8 @@ if (safeGlow.material instanceof THREE.MeshStandardMaterial) {
   safeGlow.material.emissiveIntensity = 0.48;
 }
 
-const ghostMaterial = new THREE.MeshStandardMaterial({
-  color: 0x090909,
-  emissive: 0x8b1e1e,
-  emissiveIntensity: 0,
-  roughness: 1,
-});
-const ghost = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 1.7, 4, 12), ghostMaterial);
-ghost.castShadow = true;
+const listenerModel = createListenerModel();
+const ghost = listenerModel.root;
 scene.add(ghost);
 
 const flashlight = new THREE.SpotLight(0xd6e0d7, 42, 18, 0.27, 0.42, 1.5);
@@ -343,7 +339,7 @@ current.play();
 
 const subtitleSize = requiredElement<HTMLSelectElement>('#subtitleSize');
 const cameraShake = requiredElement<HTMLInputElement>('#cameraShake');
-const motionBlur = requiredElement<HTMLInputElement>('#motionBlur');
+const reduceMotionSetting = requiredElement<HTMLInputElement>('#reduceMotion');
 const horrorIntensity = requiredElement<HTMLSelectElement>('#horrorIntensity');
 const subtitleBackground = requiredElement<HTMLInputElement>('#subtitleBackground');
 const contrastMode = requiredElement<HTMLSelectElement>('#contrastMode');
@@ -359,14 +355,20 @@ const volumeInputs = {
 };
 const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 cameraShake.checked = !prefersReducedMotion.matches;
-view.setMovementSwayEnabled(cameraShake.checked);
+view.setMovementSwayEnabled(cameraShake.checked && !prefersReducedMotion.matches && !reduceMotionSetting.checked);
 prefersReducedMotion.addEventListener('change', (event) => {
   if (event.matches) {
     cameraShake.checked = false;
-    view.setMovementSwayEnabled(false);
   }
+  view.setMovementSwayEnabled(cameraShake.checked && !event.matches && !reduceMotionSetting.checked);
 });
-cameraShake.addEventListener('change', () => view.setMovementSwayEnabled(cameraShake.checked));
+cameraShake.addEventListener('change', () => {
+  view.setMovementSwayEnabled(cameraShake.checked && !prefersReducedMotion.matches && !reduceMotionSetting.checked);
+});
+reduceMotionSetting.addEventListener('change', () => {
+  view.setMovementSwayEnabled(cameraShake.checked && !prefersReducedMotion.matches && !reduceMotionSetting.checked);
+  persistPreferences();
+});
 subtitleSize.addEventListener('change', () => {
   const scale = subtitleSize.value === 'small' ? '0.88' : subtitleSize.value === 'large' ? '1.2' : '1';
   document.documentElement.style.setProperty('--subtitle-scale', scale);
@@ -379,7 +381,7 @@ horrorIntensity.addEventListener('change', () => {
 el('settingsTitle').textContent = t.settings;
 el('subtitleLabel').textContent = t.subtitleSize;
 el('shakeLabel').textContent = t.cameraShake;
-el('blurLabel').textContent = t.motionBlur;
+el('reduceMotionLabel').textContent = t.reduceMotion;
 el('intensityLabel').textContent = t.horrorIntensity;
 for (const [id, text] of [
   ['subtitleBackgroundLabel', t.subtitleBackground], ['contrastLabel', t.contrast],
@@ -450,7 +452,7 @@ function persistPreferences(): void {
   const preferences = {
     subtitleSize: subtitleSize.value,
     cameraShake: cameraShake.checked,
-    motionBlur: motionBlur.checked,
+    reduceMotion: reduceMotionSetting.checked,
     horrorIntensity: horrorIntensity.value,
     subtitleBackground: subtitleBackground.checked,
     contrast: contrastMode.value,
@@ -476,7 +478,7 @@ function restorePreferences(): void {
       subtitleSize.value = stored.subtitleSize;
     }
     if (typeof stored.cameraShake === 'boolean') cameraShake.checked = stored.cameraShake;
-    if (typeof stored.motionBlur === 'boolean') motionBlur.checked = stored.motionBlur;
+    if (typeof stored.reduceMotion === 'boolean') reduceMotionSetting.checked = stored.reduceMotion;
     if (stored.horrorIntensity === 'low' || stored.horrorIntensity === 'standard' || stored.horrorIntensity === 'high') {
       horrorIntensity.value = stored.horrorIntensity;
     }
@@ -503,7 +505,7 @@ function restorePreferences(): void {
     subtitleSize.value === 'small' ? '0.88' : subtitleSize.value === 'large' ? '1.2' : '1',
   );
   horrorIntensity.dataset.visualScale = horrorIntensity.value === 'low' ? '0.7' : horrorIntensity.value === 'high' ? '1.25' : '1';
-  view.setMovementSwayEnabled(cameraShake.checked && !prefersReducedMotion.matches);
+  view.setMovementSwayEnabled(cameraShake.checked && !prefersReducedMotion.matches && !reduceMotionSetting.checked);
   for (const [name, input] of Object.entries(volumeInputs)) {
     if (name === 'master') audio.setVolume('master', Number(input.value));
     else if (name === 'music' || name === 'environment' || name === 'creature' || name === 'radio') {
@@ -559,12 +561,30 @@ el('fullscreenToggle').addEventListener('click', () => {
   void action.catch((error: unknown) => showMessage(`Fullscreen unavailable: ${error instanceof Error ? error.message : String(error)}`));
 });
 const soundEvents = new SoundEventManager();
+let gameSeconds = 0;
+scene.updateMatrixWorld(true);
+const navigationObstacles: NavigationObstacle[] = statics.flatMap((mesh) => {
+  const bounds = new THREE.Box3().setFromObject(mesh);
+  if (bounds.min.y > 1 || bounds.max.y < 1) return [];
+  return [{
+    minX: bounds.min.x - 0.4,
+    maxX: bounds.max.x + 0.4,
+    minZ: bounds.min.z - 0.4,
+    maxZ: bounds.max.z + 0.4,
+  }];
+});
+const navigation = new NavigationGrid(
+  { minX: -9.5, maxX: 108.5, minZ: -13.5, maxZ: 13.5 },
+  1.25,
+  navigationObstacles,
+);
 const listener = new ListenerBrain(
-  { x: 64, y: 1.2, z: -13 },
+  { x: 64, y: 0, z: -13 },
   [{ x: 58, y: 0, z: 0 }, { x: 64, y: 0, z: 10 }, { x: 70, y: 0, z: -3 }],
+  navigation,
 );
 soundEvents.subscribe((event) => {
-  listener.hear(event, event.timestamp ?? 0);
+  listener.hear(event, gameSeconds);
   slice.hear(event);
 });
 const emit = (type: SoundEvent['type'], source: SoundEvent['source'], position: THREE.Vector3, radius: number) =>
@@ -581,7 +601,6 @@ let gamePaused = false;
 let currentEnding: EndingId | null = null;
 let discoveredClues: string[] = [];
 let currentArea: GameArea = 'radio-station';
-let gameSeconds = 0;
 let lowHealthSeconds = 0;
 let failedEncounters = 0;
 let lastDifficultyEvaluation = 0;
@@ -1026,7 +1045,6 @@ let clock = 0;
 let interferenceTimer = 0;
 let interferencePulse = 0;
 let dangerLevel = 0;
-let motionBlurApplied = false;
 const loop = new GameLoop({
   update: (dt) => {
     if (!gameStarted || gamePaused || currentEnding !== null) {
@@ -1144,16 +1162,20 @@ const loop = new GameLoop({
     act.Run.timeScale = speed / 3.534;
     mixer.update(dt);
     view.update(dt, speed / 3.9);
-    ghost.position.set(listener.position.x, 1.2, listener.position.z);
+    ghost.position.set(listener.position.x, 0, listener.position.z);
+    ghost.rotation.y = Math.atan2(
+      listener.position.x - player.position.x,
+      listener.position.z - player.position.z,
+    );
     ghost.visible = slice.gensetOn;
-    const reducedMotion = prefersReducedMotion.matches;
+    const reducedMotion = prefersReducedMotion.matches || reduceMotionSetting.checked;
     const flicker = !reducedMotion && Math.sin(clock * 5.2) > 0.985 ? 0.42 : 1;
     neon.intensity = (slice.gensetOn ? 8 : 5) * flicker;
     if (neon.intensity < 1) {
       neon.intensity = 1;
     }
     const visualDanger = Math.min(1, dangerLevel * Number(horrorIntensity.dataset.visualScale ?? '1'));
-    ghostMaterial.emissiveIntensity = visualDanger * 0.55;
+    listenerModel.setDanger(visualDanger);
     scene.fog?.color.copy(fogColor).lerp(dangerFogColor, visualDanger * 0.28);
     if (scene.background instanceof THREE.Color) {
       scene.background.copy(scene.fog instanceof THREE.FogExp2 ? scene.fog.color : fogColor);
@@ -1161,12 +1183,6 @@ const loop = new GameLoop({
     const lowBatteryCut = !reducedMotion && Math.sin(clock * 3.1) > 0.995 ? 0.38 : 1;
     flashlight.intensity = 42 * lowBatteryCut;
     beamMaterial.opacity = lowBatteryCut < 1 ? 0.012 : 0.035;
-    const shouldBlur = motionBlur.checked && speed > 0.8;
-    if (shouldBlur !== motionBlurApplied) {
-      renderer.domElement.style.filter = shouldBlur ? 'blur(0.35px)' : '';
-      motionBlurApplied = shouldBlur;
-    }
-
     const id = near();
     el('prompt').textContent = id ? t[id.prompt] : '';
     el('msg').textContent = message;
