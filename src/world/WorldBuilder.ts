@@ -1,0 +1,197 @@
+import * as THREE from 'three';
+import {
+  AREA_LAYOUTS,
+  WORLD_BUILDINGS,
+  WORLD_BOUNDS,
+  WORLD_ROADS,
+  WORLD_VEGETATION,
+  type WorldBuilding,
+  type WorldPoint,
+} from './AreaLayout';
+
+const collisionMeshes: THREE.Mesh[] = [];
+
+function createRoad(roadId: string, width: number, points: readonly WorldPoint[]): THREE.Mesh {
+  const vertices: number[] = [];
+  const indices: number[] = [];
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index];
+    const end = points[index + 1];
+    if (!start || !end) continue;
+    const dx = end.x - start.x;
+    const dz = end.z - start.z;
+    const length = Math.hypot(dx, dz);
+    if (length <= 1e-4) continue;
+    const offsetX = -dz / length * width / 2;
+    const offsetZ = dx / length * width / 2;
+    const base = vertices.length / 3;
+    vertices.push(
+      start.x + offsetX, -0.025, start.z + offsetZ,
+      start.x - offsetX, -0.025, start.z - offsetZ,
+      end.x + offsetX, -0.025, end.z + offsetZ,
+      end.x - offsetX, -0.025, end.z - offsetZ,
+    );
+    indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ color: 0x454239, roughness: 1, side: THREE.DoubleSide }),
+  );
+  mesh.name = `road-${roadId}`;
+  mesh.receiveShadow = true;
+  collisionMeshes.push(mesh);
+  return mesh;
+}
+
+function createBuilding(building: WorldBuilding): THREE.Group {
+  const layout = AREA_LAYOUTS.find((entry) => entry.id === building.area);
+  if (!layout) throw new Error(`Missing area layout for building ${building.id}`);
+
+  const group = new THREE.Group();
+  group.name = `building-${building.id}`;
+  group.position.set(layout.centerX, 0, layout.centerZ);
+  group.rotation.y = layout.rotationY;
+  group.position.add(new THREE.Vector3(
+    building.localX * Math.cos(layout.rotationY) + building.localZ * Math.sin(layout.rotationY),
+    0,
+    -building.localX * Math.sin(layout.rotationY) + building.localZ * Math.cos(layout.rotationY),
+  ));
+
+  const wallHeight = 2.45;
+  const wallThickness = 0.18;
+  const doorWidth = 1.15;
+  const wallMaterial = new THREE.MeshStandardMaterial({ color: building.wallColor, roughness: 0.96 });
+  const trimMaterial = new THREE.MeshStandardMaterial({ color: 0x392f25, roughness: 0.94 });
+  const roofMaterial = new THREE.MeshStandardMaterial({
+    color: building.kind === 'school' || building.kind === 'hall' ? 0x39362e : 0x3c3028,
+    roughness: 0.95,
+    side: THREE.DoubleSide,
+  });
+
+  const addBox = (
+    name: string,
+    width: number,
+    height: number,
+    depth: number,
+    x: number,
+    y: number,
+    z: number,
+    material: THREE.Material,
+    solid: boolean,
+  ): void => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+    mesh.name = `${building.id}-${name}`;
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    if (solid) collisionMeshes.push(mesh);
+  };
+
+  addBox('floor', building.width, 0.16, building.depth, 0, -0.04, 0, trimMaterial, true);
+  addBox('wall-west', wallThickness, wallHeight, building.depth, -building.width / 2, wallHeight / 2, 0, wallMaterial, true);
+  addBox('wall-east', wallThickness, wallHeight, building.depth, building.width / 2, wallHeight / 2, 0, wallMaterial, true);
+  addBox('wall-back', building.width, wallHeight, wallThickness, 0, wallHeight / 2, -building.depth / 2, wallMaterial, true);
+  const frontWidth = (building.width - doorWidth) / 2;
+  for (const side of [-1, 1]) {
+    addBox(
+      `wall-front-${side}`,
+      frontWidth,
+      wallHeight,
+      wallThickness,
+      side * (doorWidth + frontWidth) / 2,
+      wallHeight / 2,
+      building.depth / 2,
+      wallMaterial,
+      true,
+    );
+  }
+  addBox('door-lintel', doorWidth, 0.35, wallThickness, 0, wallHeight - 0.175, building.depth / 2, wallMaterial, true);
+  addBox('baseboard-front', building.width, 0.12, wallThickness + 0.02, 0, 0.12, building.depth / 2 + 0.01, trimMaterial, false);
+
+  const eaveHeight = wallHeight;
+  const ridgeHeight = wallHeight + 0.68;
+  const roofGeometry = new THREE.BufferGeometry();
+  roofGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    -building.width / 2 - 0.18, eaveHeight, -building.depth / 2 - 0.2,
+    building.width / 2 + 0.18, eaveHeight, -building.depth / 2 - 0.2,
+    -building.width / 2 - 0.18, ridgeHeight, 0,
+    building.width / 2 + 0.18, ridgeHeight, 0,
+    -building.width / 2 - 0.18, eaveHeight, building.depth / 2 + 0.2,
+    building.width / 2 + 0.18, eaveHeight, building.depth / 2 + 0.2,
+  ], 3));
+  roofGeometry.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]);
+  roofGeometry.computeVertexNormals();
+  const roof = new THREE.Mesh(roofGeometry, roofMaterial);
+  roof.name = `${building.id}-roof`;
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  group.add(roof);
+
+  return group;
+}
+
+function createForest(scene: THREE.Scene): void {
+  const trunkGeometry = new THREE.CylinderGeometry(0.13, 0.23, 2.1, 7);
+  const crownGeometry = new THREE.IcosahedronGeometry(1, 0);
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x382d22, roughness: 1 });
+  const crownMaterial = new THREE.MeshStandardMaterial({ color: 0x263b2b, roughness: 1, flatShading: true });
+
+  for (const [index, point] of WORLD_VEGETATION.entries()) {
+    const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+    trunk.name = `forest-tree-${index}`;
+    trunk.position.set(point.x, 1.02, point.z);
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    scene.add(trunk);
+
+    const canopy = new THREE.Group();
+    for (const [offsetX, offsetY, offsetZ, scale] of [
+      [-0.38, 0, 0, 0.72],
+      [0.34, 0.12, 0.12, 0.64],
+      [0, 0.48, -0.16, 0.62],
+    ] as const) {
+      const leaf = new THREE.Mesh(crownGeometry, crownMaterial);
+      leaf.position.set(offsetX, offsetY, offsetZ);
+      leaf.scale.set(1.15 * scale, 0.9 * scale, scale);
+      leaf.castShadow = true;
+      canopy.add(leaf);
+    }
+    canopy.position.set(point.x, 2.5, point.z);
+    scene.add(canopy);
+  }
+}
+
+export function buildWorld(scene: THREE.Scene): readonly THREE.Mesh[] {
+  collisionMeshes.length = 0;
+  const width = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
+  const depth = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
+  const terrainGeometry = new THREE.PlaneGeometry(width, depth, 48, 36);
+  terrainGeometry.rotateX(-Math.PI / 2);
+  const positions = terrainGeometry.getAttribute('position');
+  for (let index = 0; index < positions.count; index += 1) {
+    const x = positions.getX(index) + (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2;
+    const z = positions.getZ(index) + (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) / 2;
+    const variation = (Math.sin(x * 0.17) * Math.cos(z * 0.13) + Math.sin((x + z) * 0.07)) * 0.018;
+    positions.setY(index, variation - 0.11);
+  }
+  positions.needsUpdate = true;
+  terrainGeometry.computeVertexNormals();
+  const terrain = new THREE.Mesh(
+    terrainGeometry,
+    new THREE.MeshStandardMaterial({ color: 0x33392f, roughness: 1, metalness: 0 }),
+  );
+  terrain.name = 'world-terrain';
+  terrain.receiveShadow = true;
+  scene.add(terrain);
+  collisionMeshes.push(terrain);
+
+  for (const road of WORLD_ROADS) scene.add(createRoad(road.id, road.width, road.points));
+  for (const building of WORLD_BUILDINGS) scene.add(createBuilding(building));
+  createForest(scene);
+  return [...collisionMeshes];
+}

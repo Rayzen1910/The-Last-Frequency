@@ -173,6 +173,158 @@
         line-height: 1.8;
       }
 
+      #worldMapDialog {
+        width: min(1000px, calc(100vw - 28px));
+        max-height: min(92vh, 760px);
+        padding: 0;
+        overflow: auto;
+        border: 1px solid #3b463d;
+        background: #0b0d0cf5;
+        color: #d0d0bd;
+        box-shadow: 0 16px 70px #000d;
+      }
+
+      #worldMapDialog[open] {
+        display: block;
+      }
+
+      #worldMapDialog button {
+        min-height: 38px;
+        padding: 6px 10px;
+        border: 1px solid #5a4636;
+        background: #1c211e;
+        color: #e0d8bd;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      #worldMapDialog button:hover,
+      #worldMapDialog button:focus-visible {
+        border-color: var(--amber);
+        color: var(--amber);
+      }
+
+      #worldMapDialog::backdrop {
+        background: #050709d9;
+        backdrop-filter: blur(2px);
+      }
+
+      .map-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 18px 22px 10px;
+      }
+
+      .map-header h2 {
+        margin: 0;
+        color: var(--amber);
+      }
+
+      .map-header p {
+        margin: 4px 0 0;
+        color: #a7aa9c;
+      }
+
+      .map-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(190px, 250px);
+        gap: 16px;
+        padding: 8px 22px 20px;
+      }
+
+      #worldMapSvg {
+        display: block;
+        width: 100%;
+        height: min(62vh, 540px);
+        min-height: 280px;
+        border: 1px solid #3b463d;
+        background: radial-gradient(ellipse at center, #17201c, #0b0d0c);
+        cursor: grab;
+        touch-action: none;
+      }
+
+      #worldMapSvg:active {
+        cursor: grabbing;
+      }
+
+      #worldMapSvg:focus-visible {
+        outline: 2px solid var(--amber);
+        outline-offset: 2px;
+      }
+
+      .map-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        margin: 12px 0;
+        color: #b7b9aa;
+        font-size: 12px;
+      }
+
+      .map-key {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .map-key::before {
+        width: 10px;
+        height: 10px;
+        border: 2px solid #0b0d0c;
+        border-radius: 50%;
+        background: var(--amber);
+        content: "";
+      }
+
+      .map-key.objective::before {
+        border-color: var(--danger);
+        background: transparent;
+      }
+
+      .map-layout h3 {
+        margin: 0 0 8px;
+        color: var(--amber);
+        font-size: 14px;
+      }
+
+      #mapLandmarks {
+        max-height: min(55vh, 470px);
+        overflow: auto;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      #mapLandmarks li + li {
+        margin-top: 6px;
+      }
+
+      #mapLandmarks button {
+        width: 100%;
+        min-height: 36px;
+        padding: 6px 8px;
+        border: 1px solid #3b463d;
+        background: #1c211e;
+        color: #d0d0bd;
+        text-align: left;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      #mapLandmarks button:hover,
+      #mapLandmarks button:focus-visible {
+        border-color: var(--amber);
+        color: var(--amber);
+      }
+
+      #mapInstructions {
+        margin: 8px 0 0;
+        color: #a7aa9c;
+        font-size: 12px;
+      }
+
       #controlsHint {
         position: fixed;
         right: 12px;
@@ -236,6 +388,24 @@
         #settings {
           top: 8px;
           right: 8px;
+        }
+
+        .map-layout {
+          grid-template-columns: minmax(0, 1fr);
+          padding: 8px 12px 14px;
+        }
+
+        .map-header {
+          padding: 14px 12px 8px;
+        }
+
+        #worldMapSvg {
+          height: 46vh;
+          min-height: 220px;
+        }
+
+        #mapLandmarks {
+          max-height: 20vh;
         }
       }
 
@@ -340,6 +510,7 @@
           <button id="saveGame">Simpan di ruang aman</button>
           <button id="showInventory">Inventaris</button>
           <button id="showJournal">Jurnal</button>
+          <button id="openMapPause">Peta</button>
           <button id="pauseSettings">Pengaturan</button>
           <button id="toMainMenu">Menu utama</button>
         </div>
@@ -356,6 +527,29 @@
       <ul id="journalClues"></ul>
       <button class="closePanel">Tutup</button>
     </section>
+    <dialog id="worldMapDialog" aria-labelledby="worldMapTitle" aria-describedby="worldMapDescription">
+      <header class="map-header">
+        <div>
+          <h2 id="worldMapTitle">Peta Wanasetra</h2>
+          <p id="worldMapDescription">Peta ini terisi saat kamu menemukan tempat baru.</p>
+        </div>
+        <button id="closeWorldMap" type="button">Tutup peta</button>
+      </header>
+      <div class="map-layout">
+        <div>
+          <svg id="worldMapSvg" viewBox="0 0 640 440" role="img" aria-label="Peta area Wanasetra" tabindex="0"></svg>
+          <div class="map-legend" aria-label="Legenda peta">
+            <span class="map-key" id="mapPlayerLabel">Posisi kamu</span>
+            <span class="map-key objective" id="mapObjectiveLabel">Tujuan saat ini</span>
+          </div>
+          <p id="mapInstructions"></p>
+        </div>
+        <aside>
+          <h3 id="mapLandmarksTitle">Tempat ditemukan</h3>
+          <ul id="mapLandmarks"></ul>
+        </aside>
+      </div>
+    </dialog>
     <div id="endingScreen" class="screen" role="dialog" aria-modal="true" aria-labelledby="endingTitle" hidden>
       <div class="screen-card">
         <h2 id="endingTitle">Siaran terakhir</h2>
@@ -367,7 +561,7 @@
         </div>
       </div>
     </div>
-    <p id="controlsHint">WASD bergerak · Shift lari · Ctrl jongkok · Space menghindar · E interaksi · F senter · Tab inventaris · J jurnal · Esc jeda</p>
+    <p id="controlsHint">WASD bergerak · Shift lari · Ctrl jongkok · Space menghindar · E interaksi · F senter · Tab inventaris · J jurnal · M peta · Esc jeda</p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

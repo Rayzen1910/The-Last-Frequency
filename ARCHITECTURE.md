@@ -26,7 +26,13 @@ src/
 └── tests/       # unit/ (Vitest, pure TS), e2e/ (Playwright, smoke test alur UI)
 ```
 
-## 3. Lifecycle Level & Manajemen Memori
+## 3. Shared World Layout & Peta
+- `world/AreaLayout.ts` menjadi sumber koordinat tunggal untuk Radio Station, Desa Wanasetra, Hutan Terlarang, Fasilitas ECHO, jalur, bangunan, dan landmark.
+- `world/WorldBuilder.ts` membangun terrain, jalan, vegetasi, serta struktur yang dapat dimasuki; mesh statis dikirim ke collision BVH satu kali saat dunia dibuat.
+- `ui/WorldMap.ts` merender geometri dari layout yang sama sebagai peta SVG. Area dan landmark baru ditampilkan setelah ditemukan; posisi pemain dan objektif aktif diperbarui saat peta terbuka.
+- Penemuan peta disimpan sebagai boolean di `worldState`. `worldLayoutVersion` terpisah dari versi skema save, sehingga save v1 lama dapat diproyeksikan dari koordinat linear lama tanpa mengubah kontrak save.
+
+## 4. Lifecycle Level & Manajemen Memori
 Setiap level di `world/LevelManager` wajib mengikuti siklus:
 `load() -> initialize() -> activate() -> deactivate() -> dispose()`
 
@@ -35,7 +41,7 @@ Setiap level di `world/LevelManager` wajib mengikuti siklus:
   - `three-mesh-bvh` hanya dibangun sekali untuk geometri statis (dinding, lantai, tangga, atap).
   - Pintu, locker, dan penghalang sementara memakai collider dinamis ringan (AABB/ray-plane) yang ikut dibaca raycast kamera, LOS AI, dan oklusi audio tanpa rebuild BVH dunia.
 
-## 4. Titik Integrasi Antar Modul
+## 5. Titik Integrasi Antar Modul
 - **`EventBus`:** Kanal tunggal decouple untuk `SOUND_EMITTED`, `PLAYER_STATE_CHANGED`, `MENTAL_ZONE_CHANGED`, `INTERACTABLE_USED`, `PUZZLE_SOLVED`, `DIFFICULTY_UPDATED`.
 - **`SaveManager` <-> `SaveStorageAdapter`:** Serialisasi state dilakukan melalui `toSaveSnapshot()` / `fromSaveSnapshot()` pada masing-masing manajer (`PlayerStats`, `Inventory`, `ObjectiveManager`, `WorldManager`, `DifficultyManager`).
 - **`AudioManager` <-> `EncounterDirector`:** `EncounterDirector` memicu peringatan diegetic (interferensi GSM `tut-tut-tut`, kedip lampu neon) sebelum memindahkan status The Listener ke ancaman aktif.

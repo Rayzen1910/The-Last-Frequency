@@ -17,15 +17,30 @@ import { DifficultyManager, isDifficultyMode, ObjectiveManager, type ObjectiveId
 import { PlayerStats } from './gameplay/PlayerStats';
 import { SaveGameManager, type EndingId, type GameArea } from './gameplay/SaveGame';
 import { IndexedDBSaveAdapter } from './platform/SaveStorageAdapter';
-import { areaAt } from './world/AreaLayout';
+import {
+  AREA_LAYOUTS,
+  WORLD_BOUNDS,
+  WORLD_LAYOUT_VERSION,
+  WORLD_LANDMARKS,
+  areaAt,
+  areaSpawn,
+  legacyAreaAt,
+  worldFromLegacy,
+  worldToLocal,
+} from './world/AreaLayout';
 import { InteractionSystem } from './world/Interactable';
 import { createListenerModel } from './render/ListenerModel';
+import { buildWorld } from './world/WorldBuilder';
+import { WorldMapView, type WorldMapLabels, type WorldMapState } from './ui/WorldMap';
 
 const language = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'id';
 const t = STRINGS[language];
+type UiTextKey = {
+  [Key in keyof typeof t]: typeof t[Key] extends string ? Key : never
+}[keyof typeof t];
 document.documentElement.lang = language;
 
-function requiredElement<T extends HTMLElement>(selector: string): T {
+function requiredElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
   if (element === null) {
     throw new Error(`Required UI element not found: ${selector}`);
@@ -150,7 +165,7 @@ const surfaces: Record<SurfaceType, SurfaceMaps> = {
   wood: createSurfaceMaps(43, 'grain'),
   rust: createSurfaceMaps(59, 'stone'),
 };
-const statics: THREE.Mesh[] = [];
+const statics: THREE.Mesh[] = [...buildWorld(scene)];
 
 function box(
   w: number,
@@ -172,7 +187,12 @@ function box(
     metalness: surface === 'rust' ? 0.18 : 0.02,
   });
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-  mesh.position.set(x, y, z);
+  const area = legacyAreaAt(x);
+  const layout = AREA_LAYOUTS.find((entry) => entry.id === area);
+  if (!layout) throw new Error(`Missing area layout for ${area}`);
+  const position = worldFromLegacy(area, x, z);
+  mesh.position.set(position.x, y, position.z);
+  mesh.rotation.y = layout.rotationY;
   mesh.receiveShadow = true;
   scene.add(mesh);
   if (solid) {
@@ -191,8 +211,9 @@ for (const x of [-6, 6]) box(8, 3, 0.4, x, 1.5, 8, 0x574b3a, true, 'plaster');
 box(3, 2.2, 1, -4, 1.1, 0, 0x3c3932, true, 'concrete');
 box(1, 2.2, 4, 4, 1.1, -5, 0x3c3932, true, 'concrete');
 
-for (const centerX of [32, 64, 96]) {
-  box(26, 0.2, 32, centerX, -0.1, 0, 0x55584f, true, centerX === 64 ? 'concrete' : 'tile');
+{
+  const centerX = 96;
+  box(26, 0.2, 32, centerX, -0.1, 0, 0x55584f, true, 'tile');
   for (const z of [-16, 16]) box(26, 3, 0.4, centerX, 1.5, z, 0x41483e, true, 'plaster');
   for (const side of [-1, 1]) {
     const wallX = centerX + side * 13;
@@ -200,30 +221,6 @@ for (const centerX of [32, 64, 96]) {
     box(0.4, 3, 13, wallX, 1.5, 9.5, 0x41483e, true, 'plaster');
     box(0.4, 0.65, 6, wallX, 2.675, 0, 0x41483e, true, 'plaster');
   }
-}
-for (const x of [13, 16, 45, 48, 77, 80]) {
-  box(6, 0.1, 4.5, x, -0.04, 0, 0x373a31, false, 'concrete');
-}
-
-for (const [x, z] of [[25, -5], [38, 6], [69, -8], [91, 7]] as const) {
-  box(3.2, 2.4, 3, x, 1.2, z, 0x504337, true, 'wood');
-  box(3.5, 0.15, 3.3, x, 2.48, z, 0x282b25, false, 'rust');
-}
-for (const [x, z] of [[53, -12], [57, -8], [72, 11], [76, -12], [52, 12], [69, 3], [59, 9], [76, 5]] as const) {
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.12, 0.22, 2.2, 7),
-    new THREE.MeshStandardMaterial({ color: 0x3d3024, roughness: 1 }),
-  );
-  trunk.position.set(x, 1.1, z);
-  trunk.castShadow = true;
-  scene.add(trunk);
-  const crown = new THREE.Mesh(
-    new THREE.SphereGeometry(1.05, 7, 5),
-    new THREE.MeshStandardMaterial({ color: 0x253d2b, roughness: 1 }),
-  );
-  crown.position.set(x, 2.65, z);
-  crown.castShadow = true;
-  scene.add(crown);
 }
 for (const [x, z] of [[89, -8], [102, -7], [109, 7]] as const) {
   box(2.2, 2.5, 0.12, x, 1.25, z, 0x303832, true, 'rust');
@@ -254,9 +251,9 @@ const props = {
   battery: box(0.16, 0.38, 0.16, 65, 0.2, 11, 0x61776a, false, 'concrete'),
   panel: box(0.6, 0.8, 0.2, 90, 1.1, -7, 0x4f342b, false, 'rust'),
   terminal: box(1.2, 1, 0.5, 100, 0.5, 1, 0x39463d, true, 'concrete'),
-  exit: box(0.5, 0.8, 0.2, 110, 0.4, 11, 0x49372b, false, 'wood'),
+  exit: box(0.5, 0.8, 0.2, 106, 0.4, 11, 0x49372b, false, 'wood'),
   truth: box(0.5, 0.8, 0.2, 100, 0.4, -12, 0x39463d, false, 'concrete'),
-  answer: box(0.5, 0.8, 0.2, 105, 0.4, 11, 0x49372b, false, 'rust'),
+  answer: box(0.5, 0.8, 0.2, 102, 0.4, 11, 0x49372b, false, 'rust'),
 };
 
 scene.add(new THREE.HemisphereLight(0x8090a8, 0x171815, 0.42));
@@ -273,11 +270,14 @@ moonlight.shadow.camera.bottom = -18;
 scene.add(moonlight);
 
 const neon = new THREE.PointLight(0xb7d2ca, 7, 20, 2);
-neon.position.set(-1, 2.65, -5);
+const neonPosition = worldFromLegacy('radio-station', -1, -5);
+neon.position.set(neonPosition.x, 2.65, neonPosition.z);
 const lamp = new THREE.PointLight(0xc8a858, 8, 11, 2);
-lamp.position.set(0, 2.6, 12);
+const lampPosition = worldFromLegacy('radio-station', 0, 12);
+lamp.position.set(lampPosition.x, 2.6, lampPosition.z);
 const distantNeon = new THREE.PointLight(0x9abdb5, 4, 16, 2);
-distantNeon.position.set(95, 2.6, 0);
+const facilityLightPosition = worldFromLegacy('facility', 95, 0);
+distantNeon.position.set(facilityLightPosition.x, 2.6, facilityLightPosition.z);
 scene.add(neon, lamp, distantNeon);
 
 const tubeColor = new THREE.Color(0x9abdb5);
@@ -317,7 +317,12 @@ beam.rotation.x = -Math.PI / 2;
 beam.position.set(0, -0.02, -6);
 camera.add(beam);
 
-const player = new PlayerController({ position: new THREE.Vector3(0, 0, 13), staticMeshes: statics });
+const initialSpawn = areaSpawn('radio-station');
+const player = new PlayerController({
+  position: new THREE.Vector3(initialSpawn.x, initialSpawn.y, initialSpawn.z),
+  yaw: initialSpawn.yaw,
+  staticMeshes: statics,
+});
 scene.add(player.object);
 const view = new CameraController({ camera, target: player.object, staticMeshes: statics });
 
@@ -413,6 +418,10 @@ for (const option of horrorIntensity.options) {
 for (const [id, text] of [
   ['menuSubtitle', t.menuSubtitle], ['newGame', t.newGame], ['continueGame', t.continueGame],
   ['pauseTitle', t.pauseTitle], ['resumeGame', t.resume], ['saveGame', t.save],
+  ['openMapPause', t.mapOpen], ['closeWorldMap', t.mapClose],
+  ['worldMapTitle', t.mapTitle], ['worldMapDescription', t.mapDescription],
+  ['mapPlayerLabel', t.mapPlayer], ['mapObjectiveLabel', t.mapObjective],
+  ['mapLandmarksTitle', t.mapLandmarks],
   ['pauseSettings', t.pauseSettings],
   ['inventoryTitle', t.inventoryTitle], ['journalTitle', t.journalTitle], ['toMainMenu', t.mainMenu],
   ['credits', t.credits], ['exitGame', t.exit], ['endingTitle', t.endingTitle],
@@ -574,13 +583,18 @@ const navigationObstacles: NavigationObstacle[] = statics.flatMap((mesh) => {
   }];
 });
 const navigation = new NavigationGrid(
-  { minX: -9.5, maxX: 108.5, minZ: -13.5, maxZ: 13.5 },
+  { minX: WORLD_BOUNDS.minX + 1, maxX: WORLD_BOUNDS.maxX - 1, minZ: WORLD_BOUNDS.minZ + 1, maxZ: WORLD_BOUNDS.maxZ - 1 },
   1.25,
   navigationObstacles,
 );
+const listenerSpawn = worldFromLegacy('forest', 64, -13);
 const listener = new ListenerBrain(
-  { x: 64, y: 0, z: -13 },
-  [{ x: 58, y: 0, z: 0 }, { x: 64, y: 0, z: 10 }, { x: 70, y: 0, z: -3 }],
+  { x: listenerSpawn.x, y: 0, z: listenerSpawn.z },
+  [
+    worldFromLegacy('forest', 58, 0),
+    worldFromLegacy('forest', 64, 10),
+    worldFromLegacy('forest', 70, -3),
+  ].map((point) => ({ x: point.x, y: 0, z: point.z })),
   navigation,
 );
 soundEvents.subscribe((event) => {
@@ -601,10 +615,13 @@ let gamePaused = false;
 let currentEnding: EndingId | null = null;
 let discoveredClues: string[] = [];
 let currentArea: GameArea = 'radio-station';
+let discoveredAreas = new Set<GameArea>(['radio-station']);
+let discoveredLandmarks = new Set<string>();
 let lowHealthSeconds = 0;
 let failedEncounters = 0;
 let lastDifficultyEvaluation = 0;
 let batteryPickupPlaced = true;
+let mapDiscoverySaveTimer = 0;
 function showMessage(text: string, duration = 5): void {
   message = text;
   messageTimer = duration;
@@ -622,10 +639,70 @@ const objectiveText: Readonly<Record<ObjectiveId, string>> = {
   'reach-safe-room': t.objectiveSafe,
   'decode-echo': t.objectiveDecode,
 };
+const objectiveLandmarkIds: Readonly<Partial<Record<ObjectiveId, string>>> = {
+  'find-note': 'station-workbench',
+  'find-cassette': 'village-school',
+  'restore-power': 'station-generator',
+  'tune-signal': 'station-control',
+  'reach-safe-room': 'station-safe-room',
+  'decode-echo': 'facility-archive',
+};
+const mapDialog = requiredElement<HTMLDialogElement>('#worldMapDialog');
+const mapNames = new Map<string, string>(Object.entries(t.landmarkNames));
+const mapLabels: WorldMapLabels = {
+  areaName: (area) => area === 'radio-station' ? t.areaStation
+    : area === 'village' ? t.areaVillage
+      : area === 'forest' ? t.areaForest : t.areaFacility,
+  landmarkName: (id, defaultName) => mapNames.get(id) ?? defaultName,
+  player: t.mapPlayer,
+  objective: t.mapObjective,
+  dragHint: t.mapDrag,
+  zoomHint: t.mapZoom,
+  noDiscoveries: t.mapNoDiscoveries,
+};
+const mapView = new WorldMapView(
+  mapDialog,
+  requiredElement<SVGSVGElement>('#worldMapSvg'),
+  requiredElement<HTMLUListElement>('#mapLandmarks'),
+  el('mapInstructions'),
+);
+
+function isSafeRoom(): boolean {
+  if (currentArea !== 'radio-station') return false;
+  return worldToLocal('radio-station', player.position.x, player.position.z).z > 8;
+}
+
+function worldMapState(): WorldMapState {
+  const objectiveId = objectives.current ? objectiveLandmarkIds[objectives.current] : undefined;
+  const objective = WORLD_LANDMARKS.find((landmark) => landmark.id === objectiveId)?.position ?? null;
+  return {
+    player: { x: player.position.x, z: player.position.z },
+    objective,
+    discoveredAreas,
+    discoveredLandmarks,
+  };
+}
+
+function revealNearbyMapContent(): boolean {
+  let changed = !discoveredAreas.has(currentArea);
+  discoveredAreas.add(currentArea);
+  for (const landmark of WORLD_LANDMARKS) {
+    if (landmark.area !== currentArea) continue;
+    const distance = Math.hypot(
+      landmark.position.x - player.position.x,
+      landmark.position.z - player.position.z,
+    );
+    if (distance <= 9 && !discoveredLandmarks.has(landmark.id)) {
+      discoveredLandmarks.add(landmark.id);
+      changed = true;
+    }
+  }
+  return changed;
+}
 const interactables: {
   readonly id: string;
   readonly mesh: THREE.Mesh;
-  readonly prompt: keyof typeof t;
+  readonly prompt: UiTextKey;
 }[] = [
   { id: 'note', mesh: things.note, prompt: 'note' },
   { id: 'genset', mesh: things.genset, prompt: 'genset' },
@@ -648,6 +725,9 @@ const near = () => {
 };
 
 function persistSnapshot(slot: 'main' | 'autosave' = 'main'): Promise<void> {
+  const mapState: Record<string, boolean> = {};
+  for (const area of discoveredAreas) mapState[`map-area:${area}`] = true;
+  for (const id of discoveredLandmarks) mapState[`map-location:${id}`] = true;
   return saveManager.save({
     area: currentArea,
     player: {
@@ -663,6 +743,8 @@ function persistSnapshot(slot: 'main' | 'autosave' = 'main'): Promise<void> {
       radioSignalSent: slice.won,
       batteryPickupPlaced,
       ending: currentEnding ?? '',
+      worldLayoutVersion: WORLD_LAYOUT_VERSION,
+      ...mapState,
     },
     storyChoices: currentEnding ? { ending: currentEnding } : {},
     ending: currentEnding,
@@ -690,7 +772,14 @@ function finishGame(ending: EndingId): void {
 }
 
 function applySave(save: NonNullable<Awaited<ReturnType<SaveGameManager['load']>>>): void {
-  player.teleport(new THREE.Vector3(save.player.x, save.player.y, save.player.z), save.player.yaw);
+  const oldWorldLayout = save.worldState.worldLayoutVersion !== WORLD_LAYOUT_VERSION;
+  const savedPosition = oldWorldLayout
+    ? worldFromLegacy(save.area, save.player.x, save.player.z)
+    : { x: save.player.x, z: save.player.z };
+  const savedAreaLayout = AREA_LAYOUTS.find((entry) => entry.id === save.area);
+  if (!savedAreaLayout) throw new Error(`Unknown saved area: ${save.area}`);
+  const savedYaw = save.player.yaw + (oldWorldLayout ? savedAreaLayout.rotationY : 0);
+  player.teleport(new THREE.Vector3(savedPosition.x, save.player.y, savedPosition.z), savedYaw);
   stats.restore(save.player.stats);
   inventory.restore(save.inventory);
   objectives.restore(save.completedObjectives);
@@ -707,7 +796,16 @@ function applySave(save: NonNullable<Awaited<ReturnType<SaveGameManager['load']>
   props.battery.visible = batteryPickupPlaced;
   props.report.visible = !discoveredClues.includes('village-report');
   currentEnding = save.ending;
-  currentArea = areaAt(player.position.x);
+  currentArea = areaAt(player.position.x, player.position.z);
+  discoveredAreas = new Set<GameArea>(['radio-station']);
+  discoveredLandmarks = new Set<string>();
+  for (const area of AREA_LAYOUTS) {
+    if (save.worldState[`map-area:${area.id}`] === true) discoveredAreas.add(area.id);
+  }
+  for (const landmark of WORLD_LANDMARKS) {
+    if (save.worldState[`map-location:${landmark.id}`] === true) discoveredLandmarks.add(landmark.id);
+  }
+  discoveredAreas.add(currentArea);
 }
 
 async function beginGame(continueSaved: boolean): Promise<void> {
@@ -738,6 +836,28 @@ function setPaused(paused: boolean): void {
   if (paused) document.exitPointerLock();
   else void renderer.domElement.requestPointerLock();
 }
+
+let pausedBeforeMap = false;
+function toggleWorldMap(): void {
+  if (!gameStarted || currentEnding !== null) return;
+  if (mapDialog.open) {
+    mapView.hide();
+    return;
+  }
+  pausedBeforeMap = gamePaused;
+  if (!gamePaused) setPaused(true);
+  mapView.show(worldMapState(), mapLabels);
+}
+
+mapDialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  mapView.hide();
+});
+mapDialog.addEventListener('close', () => {
+  if (gameStarted && currentEnding === null) setPaused(pausedBeforeMap);
+});
+el('closeWorldMap').addEventListener('click', () => mapView.hide());
+el('openMapPause').addEventListener('click', toggleWorldMap);
 
 const keys = new Set<string>();
 addEventListener('keyup', (event) => keys.delete(event.code));
@@ -915,7 +1035,7 @@ el('continueGame').addEventListener('click', () => {
 });
 el('resumeGame').addEventListener('click', () => setPaused(false));
 el('saveGame').addEventListener('click', () => {
-  if (currentArea !== 'radio-station' || player.position.z <= 8) {
+  if (!isSafeRoom()) {
     showMessage(t.saveNotSafe);
     return;
   }
@@ -975,10 +1095,20 @@ addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLElement && event.target.closest('#settings') !== null) {
     return;
   }
+  if (event.code === 'Escape' && mapDialog.open) {
+    event.preventDefault();
+    mapView.hide();
+    return;
+  }
   if (event.code === 'Escape') {
     if (gameStarted && currentEnding === null) setPaused(!gamePaused);
     return;
   }
+  if (event.code === 'KeyM' && !event.repeat) {
+    toggleWorldMap();
+    return;
+  }
+  if (mapDialog.open) return;
   if (!gameStarted || gamePaused || currentEnding !== null) return;
   if (event.code === 'Tab') {
     event.preventDefault();
@@ -1051,7 +1181,6 @@ const loop = new GameLoop({
       return;
     }
     gameSeconds += dt;
-    const safeRoom = currentArea === 'radio-station' && player.position.z > 8;
     player.update(dt, {
       forward: key('KeyW') - key('KeyS'),
       strafe: key('KeyD') - key('KeyA'),
@@ -1059,12 +1188,26 @@ const loop = new GameLoop({
       crouch: keys.has('KeyC') || keys.has('ControlLeft'),
       interact: false,
     }, view.yaw);
-    currentArea = areaAt(player.position.x);
+    currentArea = areaAt(player.position.x, player.position.z);
     if (currentArea === 'facility' && !inventory.has('facility-key')) {
-      player.position.x = 79.5;
+      player.position.x = 19.5;
       player.velocity.x = 0;
       showMessage(t.needArchiveKey, 3);
       currentArea = 'forest';
+    }
+    const safeRoom = isSafeRoom();
+    if (revealNearbyMapContent()) {
+      mapView.refresh(worldMapState(), mapLabels);
+      mapDiscoverySaveTimer = 2.5;
+    }
+    if (mapDiscoverySaveTimer > 0) {
+      mapDiscoverySaveTimer -= dt;
+      if (mapDiscoverySaveTimer <= 0) {
+        mapDiscoverySaveTimer = 0;
+        void persistSnapshot('autosave').catch((error: unknown) => {
+          showMessage(`Save error: ${error instanceof Error ? error.message : String(error)}`);
+        });
+      }
     }
     const movingFast = player.state === 'RUNNING';
     stats.update(dt, movingFast, flashlight.visible, safeRoom);
@@ -1105,7 +1248,8 @@ const loop = new GameLoop({
       if (dead) {
         failedEncounters += 1;
         stats.restore({ ...stats.snapshot(), health: 55, stability: Math.min(60, stats.stability) });
-        player.teleport(new THREE.Vector3(0, 0, 13), 0);
+        const safeSpawn = areaSpawn('radio-station');
+        player.teleport(new THREE.Vector3(safeSpawn.x, safeSpawn.y, safeSpawn.z), safeSpawn.yaw);
         currentArea = 'radio-station';
         listener.retreat(gameSeconds);
         objectives.complete('reach-safe-room');
@@ -1151,7 +1295,7 @@ const loop = new GameLoop({
   },
   render: (_alpha, dt) => {
     const speed = Math.hypot(player.velocity.x, player.velocity.z);
-    const safeRoom = currentArea === 'radio-station' && player.position.z > 8;
+    const safeRoom = isSafeRoom();
     const next = speed < 0.1 ? act.Idle : player.state === 'RUNNING' ? act.Run : act.Walk;
     if (next !== current) {
       next.reset().play();
@@ -1162,6 +1306,10 @@ const loop = new GameLoop({
     act.Run.timeScale = speed / 3.534;
     mixer.update(dt);
     view.update(dt, speed / 3.9);
+    if (mapDialog.open) {
+      const state = worldMapState();
+      mapView.updatePlayer(state.player, state.objective);
+    }
     ghost.position.set(listener.position.x, 0, listener.position.z);
     ghost.rotation.y = Math.atan2(
       listener.position.x - player.position.x,

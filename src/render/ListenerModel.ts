@@ -9,8 +9,8 @@ export function createListenerModel(): ListenerModel {
   const listener = new THREE.Group();
   listener.name = 'The Listener';
   const skin = new THREE.MeshStandardMaterial({
-    color: 0x111613,
-    emissive: 0x080a09,
+    color: 0x29312d,
+    emissive: 0x0b0e0c,
     roughness: 0.96,
   });
   const eyes = new THREE.MeshStandardMaterial({
@@ -35,9 +35,10 @@ export function createListenerModel(): ListenerModel {
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
   };
 
-  add(new THREE.SphereGeometry(0.42, 8, 6), skin, new THREE.Vector3(0, 1.18, 0), new THREE.Vector3(0.78, 1.65, 0.62));
+  add(new THREE.CylinderGeometry(0.17, 0.35, 1.28, 6, 2), skin, new THREE.Vector3(0, 1.2, 0), new THREE.Vector3(1, 1, 0.72));
+  add(new THREE.CylinderGeometry(0.27, 0.18, 0.36, 6), skin, new THREE.Vector3(0, 0.67, 0));
   add(new THREE.ConeGeometry(0.23, 0.52, 6), skin, new THREE.Vector3(0, 2.12, -0.02));
-  add(new THREE.SphereGeometry(0.21, 8, 6), skin, new THREE.Vector3(0, 2.42, -0.03), new THREE.Vector3(0.88, 1.15, 0.82));
+  add(new THREE.DodecahedronGeometry(0.21, 0), skin, new THREE.Vector3(0, 2.42, -0.03), new THREE.Vector3(0.88, 1.15, 0.82));
   for (const side of [-1, 1]) {
     add(new THREE.SphereGeometry(0.035, 6, 4), eyes, new THREE.Vector3(side * 0.075, 2.46, -0.205));
     segment(new THREE.Vector3(side * 0.28, 1.86, 0), new THREE.Vector3(side * 0.43, 1.02, -0.02), 0.13);
