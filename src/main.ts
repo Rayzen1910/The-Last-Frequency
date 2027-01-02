@@ -439,7 +439,29 @@ exitLogLight.position.set(exitLogLightPos.x, 1.15, exitLogLightPos.z);
 const exitKeyLight = new THREE.PointLight(0xd9a845, 2.6, 5.0, 2.0);
 const exitKeyLightPos = worldFromLegacy('radio-station', -8.6, -6.2);
 exitKeyLight.position.set(exitKeyLightPos.x, 1.18, exitKeyLightPos.z);
-scene.add(neon, lamp, distantNeon, gensetLight, facilityGensetLight, radioDeskLight, exitLogLight, exitKeyLight);
+// Subtle indoor bounce fill inside the starting house / Radio Station so corners and doorways stay readable.
+const stationCoolFill = new THREE.PointLight(0x4c626e, 2.2, 18, 1.4);
+const stationCoolFillPos = worldFromLegacy('radio-station', 0, 0);
+stationCoolFill.position.set(stationCoolFillPos.x, 2.5, stationCoolFillPos.z);
+const stationWarmFillEast = new THREE.PointLight(0xc8a858, 2.4, 10, 1.6);
+const stationWarmFillEastPos = worldFromLegacy('radio-station', 5.5, 6.0);
+stationWarmFillEast.position.set(stationWarmFillEastPos.x, 2.2, stationWarmFillEastPos.z);
+const stationWarmFillWest = new THREE.PointLight(0xc8a858, 2.4, 10, 1.6);
+const stationWarmFillWestPos = worldFromLegacy('radio-station', -5.5, 2.5);
+stationWarmFillWest.position.set(stationWarmFillWestPos.x, 2.2, stationWarmFillWestPos.z);
+scene.add(
+  neon,
+  lamp,
+  distantNeon,
+  gensetLight,
+  facilityGensetLight,
+  radioDeskLight,
+  exitLogLight,
+  exitKeyLight,
+  stationCoolFill,
+  stationWarmFillEast,
+  stationWarmFillWest,
+);
 
 box(0.04, 0.14, 0.04, -7.8, 2.96, -10.8, 0x323736, false, 'rust');
 box(0.32, 0.06, 0.32, -7.8, 2.92, -10.8, 0x2b302f, false, 'rust');

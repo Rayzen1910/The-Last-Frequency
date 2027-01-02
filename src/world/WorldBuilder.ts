@@ -201,6 +201,11 @@ function createBuilding(building: WorldBuilding, pbr: WorldPBRPalette): THREE.Gr
   };
 
   addBox('floor', building.width, 0.16, building.depth, 0, -0.04, 0, floorMaterial, true);
+  // Soft, low-intensity interior bounce light so walls, corners, and doorways stay readable without glare.
+  const indoorWarmFill = new THREE.PointLight(0xc8a858, 3.2, 7.5, 1.8);
+  indoorWarmFill.name = `${building.id}-indoor-warm-fill`;
+  indoorWarmFill.position.set(0, wallHeight - 0.5, -0.2);
+  group.add(indoorWarmFill);
   addBox('wall-west', wallThickness, wallHeight, building.depth, -building.width / 2, wallHeight / 2, 0, wallMaterial, true);
   addBox('wall-east', wallThickness, wallHeight, building.depth, building.width / 2, wallHeight / 2, 0, wallMaterial, true);
   addBox('wall-back', building.width, wallHeight, wallThickness, 0, wallHeight / 2, -building.depth / 2, wallMaterial, true);
@@ -607,16 +612,17 @@ function createVillageDressing(scene: THREE.Scene, pbr: WorldPBRPalette, windSwa
   });
   windSway?.applyCableSway(cableMaterial);
 
-  // 1. Rural wooden fence runs along village yards & station road edge (sightlines kept open)
+  // 1. Rural wooden fence runs along village yards & station road edge (offset clear of walls, doorways, and roads)
   const fenceRuns: readonly (readonly [WorldPoint, WorldPoint])[] = [
-    [worldFromLocal('village', -13.5, -13.5), worldFromLocal('village', -13.5, -4.5)],
-    [worldFromLocal('village', -13.5, 4.5), worldFromLocal('village', -13.5, 13.5)],
-    [worldFromLocal('village', 12.8, -13.5), worldFromLocal('village', 12.8, -5.0)],
-    [worldFromLocal('village', -7.0, 13.8), worldFromLocal('village', 4.5, 13.8)],
+    [worldFromLocal('village', -14.5, -14.2), worldFromLocal('village', -14.5, -5.2)],
+    [worldFromLocal('village', -14.5, 5.2), worldFromLocal('village', -14.5, 14.2)],
+    [worldFromLocal('village', 14.2, -14.2), worldFromLocal('village', 14.2, -5.8)],
+    [worldFromLocal('village', -7.8, 14.8), worldFromLocal('village', 4.8, 14.8)],
     [{ x: -16.5, z: -7.5 }, { x: -24.5, z: -12.8 }],
   ];
   const postGeo = new THREE.BoxGeometry(0.11, 1.05, 0.11);
   const railGeo = new THREE.BoxGeometry(1, 0.08, 0.06);
+  const fenceColliderMat = new THREE.MeshBasicMaterial({ visible: false });
   for (const [runIdx, [a, b]] of fenceRuns.entries()) {
     const dx = b.x - a.x;
     const dz = b.z - a.z;
@@ -629,7 +635,7 @@ function createVillageDressing(scene: THREE.Scene, pbr: WorldPBRPalette, windSwa
       const pz = a.z + dz * t;
       const post = new THREE.Mesh(postGeo, woodMaterial);
       post.name = `village-fence-post-${runIdx}-${i}`;
-      post.position.set(px, getTerrainHeightAt(px, pz) + 0.5, pz);
+      post.position.set(px, getTerrainHeightAt(px, pz) + 0.48, pz);
       post.rotation.y = angle;
       post.rotation.z = Math.sin(runIdx * 3.1 + i * 1.7) * 0.04;
       post.castShadow = true;
@@ -639,15 +645,23 @@ function createVillageDressing(scene: THREE.Scene, pbr: WorldPBRPalette, windSwa
     const midX = (a.x + b.x) / 2;
     const midZ = (a.z + b.z) / 2;
     const midY = getTerrainHeightAt(midX, midZ);
+    const slopeAngle = Math.atan2(getTerrainHeightAt(b.x, b.z) - getTerrainHeightAt(a.x, a.z), dist);
     for (const railY of [0.36, 0.72]) {
       const rail = new THREE.Mesh(railGeo, woodMaterial);
       rail.name = `village-fence-rail-${runIdx}-${railY}`;
       rail.scale.set(dist, 1, 1);
       rail.position.set(midX, midY + railY, midZ);
       rail.rotation.y = angle + Math.PI / 2;
+      rail.rotation.z = slopeAngle;
       rail.castShadow = true;
       dressingGroup.add(rail);
     }
+    const collider = new THREE.Mesh(new THREE.BoxGeometry(dist, 1.15, 0.16), fenceColliderMat);
+    collider.name = `village-fence-collider-${runIdx}`;
+    collider.position.set(midX, midY + 0.55, midZ);
+    collider.rotation.y = angle + Math.PI / 2;
+    dressingGroup.add(collider);
+    collisionMeshes.push(collider);
   }
 
   // 2. Crooked wooden utility poles with sagging power cables along the main road
