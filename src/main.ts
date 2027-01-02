@@ -16,6 +16,7 @@ import { getFilmEffectProfile, resolveFilmEffectSettings } from './render/filmEf
 import { NightHeightFog } from './render/NightHeightFog';
 import { GpuParticles } from './render/GpuParticles';
 import { VolumetricFlashlightBeam } from './render/VolumetricFlashlightBeam';
+import { createFlashlightCookieTexture } from './render/FlashlightCookie';
 import { WindSwayController } from './render/WindSway';
 import { ContactShadows } from './render/ContactShadows';
 import {
@@ -380,7 +381,8 @@ function setFacilityDoorOpen(open: boolean): void {
   }
 }
 setFacilityDoorOpen(false);
-const flashlight = new THREE.SpotLight(0xd6e0d7, 42, 18, 0.27, 0.42, 1.5);
+const flashlight = new THREE.SpotLight(0xd6e0d7, 42, 18, 0.27, 0.52, 1.5);
+flashlight.map = createFlashlightCookieTexture();
 const flashlightTarget = new THREE.Object3D();
 flashlight.position.set(0, 0, -0.26);
 flashlightTarget.position.set(0, 0, -8);
