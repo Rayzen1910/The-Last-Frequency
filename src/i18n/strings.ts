@@ -105,6 +105,14 @@ export const STRINGS = {
     exitHint: 'Tutup tab browser ini untuk keluar.',
     creditsText: 'Lingkungan prosedural orisinal · Three.js · Kredit model karakter: public/character-CREDITS.md',
     storageError: 'Penyimpanan tidak tersedia:',
+    introSkip: 'Lewati (Esc / Spasi)',
+    introLines: [
+      '2009 — Jalur lintas bukit menuju Wanasetra.',
+      'Mobil keluarga mogok di tengah kabut malam. Sebagai anak tertua, kamu keluar mencari sinyal ponsel.',
+      'Kabut menelan jalan setapak menuju Desa Wanasetra. Dari bangunan tua di depan, terdengar suara lirih meminta tolong...',
+    ],
+    introCryHelp: '"...tolong... ada orang di luar...?"',
+    borderWhisper: 'Jalan itu tidak membawamu kembali...',
   },
   en: {
     start: 'Mouse look · WASD move · Shift run · C crouch · E interact / hide · F flashlight · Q/R tune.',
@@ -212,5 +220,13 @@ export const STRINGS = {
     exitHint: 'Close this browser tab to exit.',
     creditsText: 'Original procedural environment · Three.js · Character model credits: public/character-CREDITS.md',
     storageError: 'Save storage unavailable:',
+    introSkip: 'Skip (Esc / Space)',
+    introLines: [
+      '2009 — Mountain road toward Wanasetra.',
+      'The family car stalled in the night fog. As the oldest sibling, you stepped out to find a phone signal.',
+      'Fog swallowed the trail into Desa Wanasetra. From the dark building ahead, a muffled voice cries for help...',
+    ],
+    introCryHelp: '"...help... is anyone out there...?"',
+    borderWhisper: 'The road does not lead back...',
   },
 } as const;

@@ -69,10 +69,12 @@ import {
 } from './render/ProceduralTextures';
 import { WorldMapView, type WorldMapLabels } from './ui/WorldMap';
 import type { WorldMapState } from './ui/MapGeometry';
+import { ColdOpenSequence, computeBorderState } from './gameplay/ColdOpenAndBorder';
 
 const queryParams = new URLSearchParams(location.search);
 const language = queryParams.get('lang') === 'en' ? 'en' : 'id';
 const debugMonster = queryParams.get('debugMonster') === '1';
+const skipIntro = queryParams.get('skipIntro') === '1';
 const t = STRINGS[language];
 type UiTextKey = {
   [Key in keyof typeof t]: typeof t[Key] extends string ? Key : never
@@ -88,6 +90,16 @@ function requiredElement<T extends Element>(selector: string): T {
 }
 
 const el = (id: string) => requiredElement<HTMLElement>(`#${id}`);
+const introOverlay = el('introOverlay');
+const introText = el('introText');
+const introSkip = requiredElement<HTMLButtonElement>('#introSkip');
+const introCaption = el('introCaption');
+const eyelidTop = el('eyelidTop');
+const eyelidBottom = el('eyelidBottom');
+const introFlash = el('introFlash');
+const borderVignette = el('borderVignette');
+introSkip.textContent = t.introSkip;
+introCaption.textContent = t.introCryHelp;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, getQualityConfig('medium').pixelRatioCap));
 renderer.setSize(innerWidth, innerHeight);
@@ -936,6 +948,82 @@ function beep(freq: number, volume = 0.04, duration = 0.08): void {
   audio.playTone(freq, 'radio', duration, volume);
 }
 
+const introWalkStart = worldFromLegacy('radio-station', 14.2, 0);
+const introWalkMid = worldFromLegacy('radio-station', 10.0, 0);
+const introWalkEnd = worldFromLegacy('radio-station', 5.6, 0);
+let introStaticTimer = 0;
+let borderStaticTimer = 0;
+let borderWhisperTimer = 0;
+
+function resetIntroOverlays(): void {
+  introOverlay.hidden = true;
+  introSkip.hidden = true;
+  introCaption.style.opacity = '0';
+  introFlash.style.opacity = '0';
+  eyelidTop.style.transform = 'translateY(-100%)';
+  eyelidBottom.style.transform = 'translateY(100%)';
+}
+
+function finishColdOpenToGameplay(): void {
+  resetIntroOverlays();
+  player.teleport(new THREE.Vector3(initialSpawn.x, initialSpawn.y, initialSpawn.z), initialSpawn.yaw);
+  view.setLook(initialSpawn.yaw, 0);
+  if (!debugMonster) {
+    ghost.position.set(listener.position.x, 0, listener.position.z);
+    ghost.rotation.y = Math.atan2(-listenerFacing.x, -listenerFacing.z);
+    ghost.visible = slice.gensetOn;
+  }
+  document.body.dataset.playing = 'true';
+  hands.setVisible(true);
+  flashlight.visible = true;
+  beam.setVisible(true);
+  hands.setFlashlightEnabled(true);
+  showMessage(t.start, 8);
+  void renderer.domElement.requestPointerLock();
+}
+
+const coldOpen = new ColdOpenSequence({
+  storyLines: t.introLines,
+  walkStart: { x: introWalkStart.x, y: 1.58, z: introWalkStart.z },
+  walkMid: { x: introWalkMid.x, y: 1.6, z: introWalkMid.z },
+  walkEnd: { x: introWalkEnd.x, y: 1.6, z: introWalkEnd.z },
+  wakeSpawn: { x: initialSpawn.x, y: initialSpawn.y, z: initialSpawn.z },
+  wakeYaw: initialSpawn.yaw,
+  onPhaseChange: (phase) => {
+    if (phase === 'story') {
+      introOverlay.hidden = false;
+      introSkip.hidden = false;
+      introCaption.style.opacity = '0';
+    } else if (phase === 'walk') {
+      introOverlay.hidden = true;
+      introSkip.hidden = false;
+      audio.playRadioStatic(0.45, 0.9);
+      audio.playTone(290, 'creature', 0.45, 0.045, { x: introWalkEnd.x, y: 1.4, z: introWalkEnd.z });
+    } else if (phase === 'jumpscare') {
+      introCaption.style.opacity = '0';
+      listenerModel.triggerAction('scream');
+      listenerModel.triggerAction('attack');
+      // Clamped horror stinger respecting mute/master volume.
+      audio.playTone(110, 'creature', 0.65, 0.14);
+      audio.playTone(620, 'creature', 0.45, 0.08);
+      audio.playRadioStatic(0.95, 0.55);
+    } else if (phase === 'faint') {
+      // Muffled heartbeat + low ringing fade.
+      audio.playTone(58, 'player', 0.32, 0.11);
+      audio.playTone(1320, 'player', 1.1, 0.025);
+    } else if (phase === 'wakeup') {
+      audio.playTone(54, 'player', 0.28, 0.07);
+    }
+  },
+  onComplete: () => {
+    finishColdOpenToGameplay();
+  },
+});
+
+introSkip.addEventListener('click', () => {
+  coldOpen.skip();
+});
+
 let message: string = t.start;
 let messageTimer = Number.POSITIVE_INFINITY;
 let gameStarted = false;
@@ -1235,16 +1323,27 @@ async function beginGame(continueSaved: boolean): Promise<void> {
   }
   gameStarted = true;
   gamePaused = false;
-  document.body.dataset.playing = 'true';
-  hands.setVisible(true);
+  el('mainMenu').hidden = true;
+  const audioUnlock = audio.unlock();
+  if (continueSaved || skipIntro || debugMonster) {
+    resetIntroOverlays();
+    document.body.dataset.playing = 'true';
+    hands.setVisible(true);
+    flashlight.visible = true;
+    beam.setVisible(true);
+    hands.setFlashlightEnabled(true);
+    showMessage(t.start, 8);
+    void renderer.domElement.requestPointerLock();
+    await audioUnlock;
+    return;
+  }
+  await audioUnlock;
+  document.body.dataset.playing = 'false';
+  hands.setVisible(false);
   flashlight.visible = true;
   beam.setVisible(true);
-  hands.setFlashlightEnabled(true);
-  el('mainMenu').hidden = true;
-  showMessage(t.start, 8);
-  const audioUnlock = audio.unlock();
-  void renderer.domElement.requestPointerLock();
-  await audioUnlock;
+  keys.clear();
+  coldOpen.start();
 }
 
 function setPaused(paused: boolean): void {
@@ -1555,6 +1654,13 @@ addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLElement && event.target.closest('#settings') !== null) {
     return;
   }
+  if (coldOpen.isActive) {
+    if ((event.code === 'Escape' || event.code === 'Space') && !event.repeat) {
+      event.preventDefault();
+      coldOpen.skip();
+    }
+    return;
+  }
   if (event.code === 'Escape' && mapDialog.open) {
     event.preventDefault();
     mapView.hide();
@@ -1630,14 +1736,14 @@ addEventListener('keydown', (event) => {
 });
 
 renderer.domElement.addEventListener('click', () => {
-  if (gameStarted && !gamePaused) void renderer.domElement.requestPointerLock();
-  if (message === t.start && gameStarted) {
+  if (gameStarted && !gamePaused && !coldOpen.isActive) void renderer.domElement.requestPointerLock();
+  if (message === t.start && gameStarted && !coldOpen.isActive) {
     message = '';
     messageTimer = Number.POSITIVE_INFINITY;
   }
 });
 addEventListener('mousemove', (event) => {
-  if (document.pointerLockElement === renderer.domElement && gameStarted && !gamePaused) {
+  if (document.pointerLockElement === renderer.domElement && gameStarted && !gamePaused && !coldOpen.isActive) {
     view.rotateLook(-event.movementX * mouseSensitivity, -event.movementY * mouseSensitivity);
   }
 });
@@ -1657,6 +1763,17 @@ const flashlightWorldDir = new THREE.Vector3(0, 0, -1);
 const loop = new GameLoop({
   update: (dt) => {
     if (!gameStarted || gamePaused || currentEnding !== null) {
+      return;
+    }
+    if (coldOpen.isActive) {
+      coldOpen.update(dt);
+      if (coldOpen.currentPhase === 'walk') {
+        introStaticTimer -= dt;
+        if (introStaticTimer <= 0) {
+          introStaticTimer = 1.1;
+          audio.playRadioStatic(0.28, 0.55);
+        }
+      }
       return;
     }
     gameSeconds += dt;
@@ -1686,6 +1803,30 @@ const loop = new GameLoop({
       interact: false,
     }, view.yaw);
     currentArea = areaAt(player.position.x, player.position.z);
+    const borderState = computeBorderState(player.position.x, player.position.z, WORLD_BOUNDS);
+    if (borderState.nearBorder) {
+      stats.frighten(dt * 3.2 * borderState.intensity);
+      player.position.x += borderState.nudgeX * dt * (1.2 + borderState.intensity * 3.6);
+      player.position.z += borderState.nudgeZ * dt * (1.2 + borderState.intensity * 3.6);
+      const yawDiff = Math.atan2(
+        Math.sin(borderState.targetYaw - view.yaw),
+        Math.cos(borderState.targetYaw - view.yaw),
+      );
+      view.rotateLook(yawDiff * dt * borderState.intensity * 1.1, 0);
+      borderStaticTimer -= dt;
+      if (borderStaticTimer <= 0) {
+        borderStaticTimer = 0.75;
+        audio.playRadioStatic(0.25 + borderState.intensity * 0.55, 0.4);
+      }
+      borderWhisperTimer -= dt;
+      if (borderWhisperTimer <= 0 && borderState.intensity > 0.32) {
+        borderWhisperTimer = 4.5;
+        showMessage(t.borderWhisper, 3.2);
+      }
+    } else {
+      borderStaticTimer = 0;
+      borderWhisperTimer = Math.max(0, borderWhisperTimer - dt);
+    }
     const safeRoom = isSafeRoom();
     if (revealNearbyMapContent()) {
       mapView.refresh(worldMapState(), mapLabels);
@@ -1828,6 +1969,43 @@ const loop = new GameLoop({
     }
   },
   render: (_alpha, dt) => {
+    const reducedMotion = prefersReducedMotion.matches || reduceMotionSetting.checked;
+    if (coldOpen.isActive) {
+      const frame = coldOpen.sample(reducedMotion);
+      introOverlay.hidden = !frame.storyVisible;
+      introText.textContent = frame.storyText;
+      introSkip.hidden = false;
+      introCaption.style.opacity = frame.captionVisible ? '1' : '0';
+      introFlash.style.opacity = String(frame.flash);
+      const closePct = (1 - frame.eyelidClose) * 100;
+      eyelidTop.style.transform = `translateY(-${closePct.toFixed(1)}%)`;
+      eyelidBottom.style.transform = `translateY(${closePct.toFixed(1)}%)`;
+      borderVignette.style.opacity = '0';
+      camera.position.set(frame.cameraPos.x, frame.cameraPos.y, frame.cameraPos.z);
+      camera.lookAt(frame.lookAt.x, frame.lookAt.y, frame.lookAt.z);
+      camera.rotation.z += frame.roll;
+      ghost.visible = frame.showMonster;
+      if (frame.showMonster) {
+        ghost.position.set(frame.monsterPos.x, frame.monsterPos.y, frame.monsterPos.z);
+        ghost.rotation.y = Math.atan2(-frame.monsterFacing.x, -frame.monsterFacing.z);
+        listenerModel.setDanger(frame.phase === 'jumpscare' ? 1 : 0.45);
+      }
+      listenerModel.update(dt);
+      nightFog.update({
+        dt,
+        area: 'radio-station',
+        visualDanger: frame.phase === 'jumpscare' ? 1 : 0.25,
+        flashlightOn: true,
+        clock: clock + dt,
+        reducedMotion,
+      });
+      el('prompt').textContent = '';
+      el('msg').textContent = '';
+      el('warning').textContent = '';
+      el('hud').textContent = '';
+      composer.render(dt);
+      return;
+    }
     const speed = Math.hypot(player.velocity.x, player.velocity.z);
     const safeRoom = isSafeRoom();
     view.update(dt, speed / 3.9, player.eyeHeight);
@@ -1845,7 +2023,6 @@ const loop = new GameLoop({
       ghost.rotation.y = Math.atan2(-listenerFacing.x, -listenerFacing.z);
       ghost.visible = slice.gensetOn;
     }
-    const reducedMotion = prefersReducedMotion.matches || reduceMotionSetting.checked;
     const ballastHum = !reducedMotion
       ? (Math.sin(clock * 5.2) > 0.985 ? 0.42 : Math.sin(clock * 27.3) > 0.992 ? 0.72 : 1)
       : 1;
@@ -1897,14 +2074,19 @@ const loop = new GameLoop({
     chromaticAberration.offset.set(caAmount, caAmount * 0.45);
     listenerModel.setDanger(visualDanger);
     listenerModel.update(dt);
+    const renderBorderState = computeBorderState(player.position.x, player.position.z, WORLD_BOUNDS);
     nightFog.update({
       dt,
       area: currentArea,
-      visualDanger,
+      visualDanger: Math.max(visualDanger, renderBorderState.intensity * 0.7),
       flashlightOn: flashlight.visible,
       clock,
       reducedMotion,
     });
+    if (scene.fog instanceof THREE.FogExp2 && renderBorderState.intensity > 0) {
+      scene.fog.density += renderBorderState.intensity * 0.095;
+    }
+    borderVignette.style.opacity = String(renderBorderState.intensity * 0.88);
     const lowBatteryCut = !reducedMotion && Math.sin(clock * 3.1) > 0.995 ? 0.38 : 1;
     const listenerFlicker =
       !reducedMotion &&
