@@ -264,31 +264,31 @@ export function generateProceduralPBRData(
         const ly = ty - iy;
 
         const edgeDist = Math.min(lx, 1 - lx, ly, 1 - ly);
-        const groutMask = edgeDist < 0.055 ? 1 : 0;
+        const groutMask = edgeDist < 0.042 ? 1 : 0;
         const bevel = clamp01(edgeDist / 0.12);
 
         const grime = periodicFbm(u, v, 4, 4, seed + 89);
         const stain = periodicFbm(u, v, 2, 3, seed + 229);
-        const tileShade = 0.72 + (hash2D(ix, iy, seed) - 0.5) * 0.14;
+        const tileShade = 0.72 + (hash2D(ix, iy, seed) - 0.5) * 0.12;
 
-        // More grime collected near grout lines
-        const dirtMask = clamp01((grime * 0.6 + stain * 0.4 - 0.44) * 2.2 + (1 - bevel) * 0.45);
+        // More grime collected near grout lines (softened so floor reads calmer under flashlight)
+        const dirtMask = clamp01((grime * 0.6 + stain * 0.4 - 0.44) * 2.0 + (1 - bevel) * 0.28);
 
         let r = tileShade * 0.94;
         let g = tileShade * 0.95;
         let b = tileShade * 0.86;
 
-        r = lerp(r, 0.4, dirtMask * 0.58);
-        g = lerp(g, 0.38, dirtMask * 0.58);
-        b = lerp(b, 0.31, dirtMask * 0.58);
+        r = lerp(r, 0.44, dirtMask * 0.5);
+        g = lerp(g, 0.42, dirtMask * 0.5);
+        b = lerp(b, 0.35, dirtMask * 0.5);
 
         if (groutMask > 0) {
-          r = 0.34 + grime * 0.08;
-          g = 0.34 + grime * 0.08;
-          b = 0.3 + grime * 0.07;
+          r = 0.48 + grime * 0.07;
+          g = 0.48 + grime * 0.07;
+          b = 0.43 + grime * 0.06;
         }
 
-        height[idx] = groutMask > 0 ? -0.45 : bevel * 0.45 + grime * 0.18;
+        height[idx] = groutMask > 0 ? -0.24 : bevel * 0.36 + grime * 0.15;
 
         // Worn tile centers are slightly shinier; grime & grout are rough
         const rough = groutMask > 0

@@ -100,6 +100,21 @@ const eyelidTop = el('eyelidTop');
 const eyelidBottom = el('eyelidBottom');
 const introFlash = el('introFlash');
 const borderVignette = el('borderVignette');
+const hudArea = el('hudArea');
+const hudSafe = el('hudSafe');
+const hudObjective = el('hudObjective');
+const hudRadio = el('hudRadio');
+const hudRadioValue = el('hudRadioValue');
+const barHealth = el('barHealth');
+const valHealth = el('valHealth');
+const barStamina = el('barStamina');
+const valStamina = el('valStamina');
+const barStability = el('barStability');
+const valStability = el('valStability');
+const barBattery = el('barBattery');
+const valBattery = el('valBattery');
+const rulesModal = el('rulesModal');
+const rulesAccept = requiredElement<HTMLButtonElement>('#rulesAccept');
 introSkip.textContent = t.introSkip;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, getQualityConfig('medium').pixelRatioCap));
@@ -707,9 +722,22 @@ for (const [id, text] of [
   ['inventoryTitle', t.inventoryTitle], ['journalTitle', t.journalTitle], ['toMainMenu', t.mainMenu],
   ['credits', t.credits], ['exitGame', t.exit], ['endingTitle', t.endingTitle],
   ['endingNewGame', t.restart], ['endingMenu', t.mainMenu], ['settingsBack', t.settingsBack],
-  ['controlsHint', t.controlsHint],
+  ['hudSafe', t.hudSafeTag],
+  ['keyHintMove', t.keyHintMove], ['keyHintRun', t.keyHintRun], ['keyHintCrouch', t.keyHintCrouch],
+  ['keyHintDodge', t.keyHintDodge], ['keyHintInteract', t.keyHintInteract],
+  ['keyHintLight', t.keyHintLight], ['keyHintMap', t.keyHintMap], ['keyHintPause', t.keyHintPause],
+  ['rulesTitle', t.rulesTitle], ['rulesSubtitle', t.rulesSubtitle], ['rulesAccept', t.rulesCta],
 ] as const) {
   el(id).textContent = text;
+}
+{
+  const rulesList = requiredElement<HTMLOListElement>('#rulesList');
+  rulesList.replaceChildren();
+  for (const rule of t.rulesItems) {
+    const li = document.createElement('li');
+    li.textContent = rule;
+    rulesList.append(li);
+  }
 }
 for (const closeButton of document.querySelectorAll<HTMLButtonElement>('.closePanel')) {
   closeButton.textContent = t.close;
@@ -974,6 +1002,30 @@ function resetIntroOverlays(): void {
   eyelidBottom.style.transform = 'translateY(100%)';
 }
 
+let rulesShown = false;
+
+function showSurvivalRules(): void {
+  rulesShown = true;
+  gamePaused = true;
+  document.exitPointerLock();
+  document.body.dataset.playing = 'false';
+  hands.setVisible(false);
+  rulesModal.hidden = false;
+  rulesAccept.focus();
+}
+
+function dismissSurvivalRules(): void {
+  if (rulesModal.hidden) return;
+  rulesModal.hidden = true;
+  gamePaused = false;
+  document.body.dataset.playing = 'true';
+  hands.setVisible(true);
+  showMessage(t.start, 6);
+  void renderer.domElement.requestPointerLock();
+}
+
+rulesAccept.addEventListener('click', dismissSurvivalRules);
+
 function finishColdOpenToGameplay(): void {
   introVoice.stopAll();
   resetIntroOverlays();
@@ -988,11 +1040,15 @@ function finishColdOpenToGameplay(): void {
     ghost.rotation.y = Math.atan2(-listenerFacing.x, -listenerFacing.z);
     ghost.visible = slice.gensetOn;
   }
-  document.body.dataset.playing = 'true';
-  hands.setVisible(true);
   flashlight.visible = true;
   beam.setVisible(true);
   hands.setFlashlightEnabled(true);
+  if (!skipIntro && !debugMonster && !rulesShown) {
+    showSurvivalRules();
+    return;
+  }
+  document.body.dataset.playing = 'true';
+  hands.setVisible(true);
   showMessage(t.start, 8);
   void renderer.domElement.requestPointerLock();
 }
@@ -1694,6 +1750,13 @@ void saveManager.load().then((save) => {
 });
 
 addEventListener('keydown', (event) => {
+  if (!rulesModal.hidden) {
+    if ((event.code === 'Enter' || event.code === 'Space' || event.code === 'Escape') && !event.repeat) {
+      event.preventDefault();
+      dismissSurvivalRules();
+    }
+    return;
+  }
   if (event.target instanceof HTMLElement && event.target.closest('#settings') !== null) {
     return;
   }
@@ -2088,7 +2151,6 @@ const loop = new GameLoop({
       el('prompt').textContent = '';
       el('msg').textContent = '';
       el('warning').textContent = '';
-      el('hud').textContent = '';
       composer.render(dt);
       return;
     }
@@ -2222,10 +2284,35 @@ const loop = new GameLoop({
     const areaLabel = currentArea === 'radio-station' ? t.areaStation
       : currentArea === 'village' ? t.areaVillage
         : currentArea === 'forest' ? t.areaForest : t.areaFacility;
-    el('hud').textContent =
-      `${areaLabel} | ${goal} | ${t.health} ${Math.ceil(stats.health)} | ${t.stamina} ${Math.ceil(stats.stamina)}` +
-      ` | ${t.battery} ${Math.ceil(stats.flashlightBattery)} | ${slice.frequency.toFixed(1)} MHz` +
-      ` | ${t.stability} ${Math.round(stats.stability)}${safeRoom ? ` | ${t.safe}` : ''}`;
+    if (hudArea.textContent !== areaLabel) hudArea.textContent = areaLabel;
+    hudSafe.hidden = !safeRoom;
+    if (hudObjective.textContent !== goal) hudObjective.textContent = goal;
+    const radioText = `${slice.frequency.toFixed(1)} MHz`;
+    if (hudRadioValue.textContent !== radioText) hudRadioValue.textContent = radioText;
+    hudRadio.classList.toggle('tuned', Math.abs(slice.frequency - TARGET_FREQUENCY) < 0.05);
+
+    const updateBar = (
+      bar: HTMLElement,
+      label: HTMLElement,
+      value: number,
+      warnAt: number,
+      dangerAt: number,
+      baseClass: string,
+    ) => {
+      const clamped = Math.max(0, Math.min(100, value));
+      const pct = `${clamped.toFixed(0)}%`;
+      if (bar.style.width !== pct) bar.style.width = pct;
+      const text = String(Math.round(clamped));
+      if (label.textContent !== text) label.textContent = text;
+      const stateClass = clamped <= dangerAt ? 'danger' : clamped <= warnAt ? 'warn' : baseClass;
+      const fullClass = `vital-fill ${stateClass}`;
+      if (bar.className !== fullClass) bar.className = fullClass;
+    };
+
+    updateBar(barHealth, valHealth, Math.ceil(stats.health), 60, 34, 'health');
+    updateBar(barStamina, valStamina, Math.ceil(stats.stamina), 35, 15, 'stamina');
+    updateBar(barStability, valStability, Math.round(stats.stability), 69, 34, 'stability');
+    updateBar(barBattery, valBattery, Math.ceil(stats.flashlightBattery), 40, 19, 'battery');
     composer.render(dt);
   },
 });
