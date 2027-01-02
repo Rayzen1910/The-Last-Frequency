@@ -4,6 +4,15 @@ import { getQualityConfig, resolveRenderQuality } from './render/quality';
 import { NightHeightFog } from './render/NightHeightFog';
 import { GpuParticles } from './render/GpuParticles';
 import { VolumetricFlashlightBeam } from './render/VolumetricFlashlightBeam';
+import { ContactShadows } from './render/ContactShadows';
+import {
+  DEFAULT_CORNER_HEIGHT,
+  DEFAULT_CORNER_WIDTH,
+  DEFAULT_WALL_CREASE_DEPTH,
+  type ContactShadowFootprint,
+  type VerticalCornerAO,
+  type WallCreaseAO,
+} from './render/contactShadowConfig';
 import type { SparkEmitterDef } from './render/particleConfig';
 import type { SoundEvent } from './core/EventBus';
 import { GameLoop } from './core/GameLoop';
@@ -250,6 +259,87 @@ if (safeGlow.material instanceof THREE.MeshStandardMaterial) {
   safeGlow.material.emissiveIntensity = 0.48;
 }
 
+const aoFootprints: ContactShadowFootprint[] = [];
+const aoWallCreases: WallCreaseAO[] = [];
+const aoCorners: VerticalCornerAO[] = [];
+
+const addFootprintAO = (
+  w: number,
+  h: number,
+  d: number,
+  legacyX: number,
+  legacyZ: number,
+): void => {
+  const area = legacyAreaAt(legacyX);
+  const layout = AREA_LAYOUTS.find((entry) => entry.id === area);
+  if (!layout) return;
+  const pos = worldFromLegacy(area, legacyX, legacyZ);
+  aoFootprints.push({ x: pos.x, z: pos.z, width: w, depth: d, height: h, rotationY: layout.rotationY });
+};
+
+const addRoomAO = (area: GameArea, centerLegacyX: number, innerHalfW: number, innerHalfD: number): void => {
+  const layout = AREA_LAYOUTS.find((entry) => entry.id === area);
+  if (!layout) return;
+  const creaseD = DEFAULT_WALL_CREASE_DEPTH;
+  const pushCrease = (lx: number, lz: number, length: number, localRotY: number): void => {
+    const pos = worldFromLegacy(area, centerLegacyX + lx, lz);
+    aoWallCreases.push({
+      x: pos.x,
+      z: pos.z,
+      length,
+      depth: creaseD,
+      rotationY: layout.rotationY + localRotY,
+    });
+  };
+  pushCrease(0, -innerHalfD + creaseD / 2, innerHalfW * 2, Math.PI);
+  pushCrease(0, innerHalfD - creaseD / 2, innerHalfW * 2, 0);
+  pushCrease(-innerHalfW + creaseD / 2, 0, innerHalfD * 2, -Math.PI / 2);
+  pushCrease(innerHalfW - creaseD / 2, 0, innerHalfD * 2, Math.PI / 2);
+
+  const inset = 0.19;
+  for (const [sx, sz, localRotY] of [
+    [-1, -1, Math.PI / 4],
+    [1, -1, -Math.PI / 4],
+    [-1, 1, (3 * Math.PI) / 4],
+    [1, 1, (-3 * Math.PI) / 4],
+  ] as const) {
+    const pos = worldFromLegacy(area, centerLegacyX + sx * (innerHalfW - inset), sz * (innerHalfD - inset));
+    aoCorners.push({
+      x: pos.x,
+      z: pos.z,
+      width: DEFAULT_CORNER_WIDTH,
+      height: DEFAULT_CORNER_HEIGHT,
+      rotationY: layout.rotationY + localRotY,
+    });
+  }
+};
+
+addRoomAO('radio-station', 0, 9.8, 15.8);
+addRoomAO('facility', 96, 12.8, 15.8);
+
+for (const [w, h, d, x, z] of [
+  [8, 3, 0.4, -6, 8],
+  [8, 3, 0.4, 6, 8],
+  [3, 2.2, 1, -4, 0],
+  [1, 2.2, 4, 4, -5],
+  [1.2, 1.9, 0.75, -7, 2],
+  [1.4, 1, 0.9, -8, -11],
+  [1, 1.1, 0.6, 8, -12],
+  [2.2, 1.2, 1.2, 87, 8],
+  [1.2, 1, 0.5, 100, 1],
+  [0.5, 0.8, 0.2, 106, 11],
+  [0.5, 0.8, 0.2, 100, -12],
+  [0.5, 0.8, 0.2, 102, 11],
+  [2.2, 2.5, 0.12, 102, -7],
+  [2.2, 2.5, 0.12, 109, 7],
+  [0.12, 2.8, 3, 103.1, -7],
+  [0.12, 2.8, 3, 110.1, 7],
+] as const) {
+  addFootprintAO(w, h, d, x, z);
+}
+
+const contactShadows = new ContactShadows(scene, aoFootprints, aoWallCreases, aoCorners, 'medium');
+
 const listenerModel = createListenerModel();
 const ghost = listenerModel.root;
 scene.add(ghost);
@@ -421,6 +511,7 @@ function applyGraphicsPreset(value: unknown): void {
   nightFog.setQualityScale(config.fogDensityScale);
   gpuParticles.setQuality(preset, Math.min(devicePixelRatio, config.pixelRatioCap));
   beam.setQuality(preset);
+  contactShadows.setQuality(preset);
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
   graphicsPreset.value = preset;
