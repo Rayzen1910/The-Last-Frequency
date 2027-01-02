@@ -10,7 +10,46 @@ import {
   type WorldPoint,
 } from './AreaLayout';
 
+import {
+  createProceduralPBRMaps,
+  type SurfaceMaps,
+} from '../render/ProceduralTextures';
+
 const collisionMeshes: THREE.Mesh[] = [];
+
+interface WorldPBRPalette {
+  readonly concrete: SurfaceMaps;
+  readonly wood: SurfaceMaps;
+  readonly floor: SurfaceMaps;
+  readonly rust: SurfaceMaps;
+}
+
+let cachedWorldPBR: WorldPBRPalette | null = null;
+
+function getWorldPBRPalette(): WorldPBRPalette {
+  if (cachedWorldPBR === null) {
+    cachedWorldPBR = {
+      concrete: createProceduralPBRMaps('concrete', { seed: 101 }),
+      wood: createProceduralPBRMaps('wood', { seed: 202 }),
+      floor: createProceduralPBRMaps('tile', { seed: 303 }),
+      rust: createProceduralPBRMaps('rust', { seed: 404 }),
+    };
+  }
+  return cachedWorldPBR;
+}
+
+function makePBRMaterial(color: number, maps: SurfaceMaps): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    map: maps.color,
+    normalMap: maps.normal,
+    normalScale: maps.normalScale,
+    roughnessMap: maps.roughness,
+    metalnessMap: maps.metalness,
+    roughness: 1,
+    metalness: 1,
+  });
+}
 
 function createRoad(roadId: string, width: number, points: readonly WorldPoint[]): THREE.Mesh {
   const vertices: number[] = [];
@@ -48,7 +87,7 @@ function createRoad(roadId: string, width: number, points: readonly WorldPoint[]
   return mesh;
 }
 
-function createBuilding(building: WorldBuilding): THREE.Group {
+function createBuilding(building: WorldBuilding, pbr: WorldPBRPalette): THREE.Group {
   const layout = AREA_LAYOUTS.find((entry) => entry.id === building.area);
   if (!layout) throw new Error(`Missing area layout for building ${building.id}`);
 
@@ -65,8 +104,9 @@ function createBuilding(building: WorldBuilding): THREE.Group {
   const wallHeight = 2.45;
   const wallThickness = 0.18;
   const doorWidth = 1.15;
-  const wallMaterial = new THREE.MeshStandardMaterial({ color: building.wallColor, roughness: 0.96 });
-  const trimMaterial = new THREE.MeshStandardMaterial({ color: 0x392f25, roughness: 0.94 });
+  const wallMaterial = makePBRMaterial(building.wallColor, pbr.concrete);
+  const floorMaterial = makePBRMaterial(0x39352b, pbr.floor);
+  const trimMaterial = makePBRMaterial(0x392f25, pbr.wood);
   const roofMaterial = new THREE.MeshStandardMaterial({
     color: building.kind === 'school' || building.kind === 'hall' ? 0x39362e : 0x3c3028,
     roughness: 0.95,
@@ -93,7 +133,7 @@ function createBuilding(building: WorldBuilding): THREE.Group {
     if (solid) collisionMeshes.push(mesh);
   };
 
-  addBox('floor', building.width, 0.16, building.depth, 0, -0.04, 0, trimMaterial, true);
+  addBox('floor', building.width, 0.16, building.depth, 0, -0.04, 0, floorMaterial, true);
   addBox('wall-west', wallThickness, wallHeight, building.depth, -building.width / 2, wallHeight / 2, 0, wallMaterial, true);
   addBox('wall-east', wallThickness, wallHeight, building.depth, building.width / 2, wallHeight / 2, 0, wallMaterial, true);
   addBox('wall-back', building.width, wallHeight, wallThickness, 0, wallHeight / 2, -building.depth / 2, wallMaterial, true);
@@ -136,10 +176,10 @@ function createBuilding(building: WorldBuilding): THREE.Group {
   return group;
 }
 
-function createForest(scene: THREE.Scene): void {
+function createForest(scene: THREE.Scene, pbr: WorldPBRPalette): void {
   const trunkGeometry = new THREE.CylinderGeometry(0.13, 0.23, 2.1, 7);
   const crownGeometry = new THREE.IcosahedronGeometry(1, 0);
-  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x382d22, roughness: 1 });
+  const trunkMaterial = makePBRMaterial(0x382d22, pbr.wood);
   const crownMaterial = new THREE.MeshStandardMaterial({ color: 0x263b2b, roughness: 1, flatShading: true });
 
   for (const [index, point] of WORLD_VEGETATION.entries()) {
@@ -171,8 +211,8 @@ function createForest(scene: THREE.Scene): void {
   const tower = new THREE.Group();
   tower.name = 'forest-watchtower';
   tower.position.set(towerLocation.position.x, 0, towerLocation.position.z);
-  const towerWood = new THREE.MeshStandardMaterial({ color: 0x554331, roughness: 0.96 });
-  const towerMetal = new THREE.MeshStandardMaterial({ color: 0x363a35, roughness: 0.82, metalness: 0.18 });
+  const towerWood = makePBRMaterial(0x554331, pbr.wood);
+  const towerMetal = makePBRMaterial(0x363a35, pbr.rust);
   for (const x of [-1.25, 1.25]) {
     for (const z of [-1.25, 1.25]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5.2, 0.2), towerWood);
@@ -258,8 +298,9 @@ export function buildWorld(scene: THREE.Scene): readonly THREE.Mesh[] {
   scene.add(terrain);
   collisionMeshes.push(terrain);
 
+  const pbr = getWorldPBRPalette();
   for (const road of WORLD_ROADS) scene.add(createRoad(road.id, road.width, road.points));
-  for (const building of WORLD_BUILDINGS) scene.add(createBuilding(building));
-  createForest(scene);
+  for (const building of WORLD_BUILDINGS) scene.add(createBuilding(building, pbr));
+  createForest(scene, pbr);
   return [...collisionMeshes];
 }

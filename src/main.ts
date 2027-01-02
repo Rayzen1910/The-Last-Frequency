@@ -33,6 +33,11 @@ import { MapDiscovery } from './world/MapDiscovery';
 import { DynamicAABBList } from './world/DynamicAABBList';
 import { createListenerModel } from './render/ListenerModel';
 import { buildWorld } from './world/WorldBuilder';
+import {
+  createProceduralPBRMaps,
+  type SurfaceMaps,
+  type SurfaceType,
+} from './render/ProceduralTextures';
 import { WorldMapView, type WorldMapLabels } from './ui/WorldMap';
 import type { WorldMapState } from './ui/MapGeometry';
 
@@ -78,95 +83,13 @@ addEventListener('resize', () => {
   composer.setSize(innerWidth, innerHeight);
 });
 
-type SurfaceType = 'plaster' | 'concrete' | 'tile' | 'wood' | 'rust';
-interface SurfaceMaps {
-  readonly color: THREE.CanvasTexture;
-  readonly roughness: THREE.CanvasTexture;
-}
-
-function createSurfaceMaps(seed: number, pattern: 'stone' | 'tile' | 'grain'): SurfaceMaps {
-  const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = 128;
-  colorCanvas.height = 128;
-  const colorContext = colorCanvas.getContext('2d');
-  if (colorContext === null) {
-    throw new Error('Canvas 2D context is required to build surface textures.');
-  }
-
-  colorContext.fillStyle = '#b8b8b0';
-  colorContext.fillRect(0, 0, 128, 128);
-  if (pattern === 'tile') {
-    for (let x = 0; x < 4; x += 1) {
-      for (let y = 0; y < 4; y += 1) {
-        const shade = 148 + ((x * 19 + y * 13) % 24);
-        colorContext.fillStyle = `rgb(${shade}, ${shade}, ${shade - 5})`;
-        colorContext.fillRect(x * 32 + 1, y * 32 + 1, 30, 30);
-      }
-    }
-    colorContext.strokeStyle = '#555752';
-    colorContext.lineWidth = 2;
-    for (let i = 0; i <= 4; i += 1) {
-      colorContext.beginPath();
-      colorContext.moveTo(i * 32, 0);
-      colorContext.lineTo(i * 32, 128);
-      colorContext.moveTo(0, i * 32);
-      colorContext.lineTo(128, i * 32);
-      colorContext.stroke();
-    }
-  } else if (pattern === 'grain') {
-    for (let y = 8; y < 128; y += 16) {
-      colorContext.fillStyle = '#89877d';
-      colorContext.globalAlpha = 0.12;
-      colorContext.fillRect(0, y, 128, 1);
-      colorContext.globalAlpha = 1;
-    }
-  }
-
-  let randomSeed = seed;
-  const random = () => {
-    randomSeed = (randomSeed * 1664525 + 1013904223) >>> 0;
-    return randomSeed / 4294967296;
-  };
-  for (let i = 0; i < 420; i += 1) {
-    const shade = Math.round(32 + random() * 150);
-    colorContext.fillStyle = `rgba(${shade}, ${shade}, ${shade}, ${0.025 + random() * 0.07})`;
-    const width = 1 + Math.floor(random() * 3);
-    colorContext.fillRect(random() * 128, random() * 128, width, pattern === 'grain' ? 5 + random() * 18 : width);
-  }
-
-  const roughnessCanvas = document.createElement('canvas');
-  roughnessCanvas.width = 128;
-  roughnessCanvas.height = 128;
-  const roughnessContext = roughnessCanvas.getContext('2d');
-  if (roughnessContext === null) {
-    throw new Error('Canvas 2D context is required to build roughness maps.');
-  }
-  roughnessContext.fillStyle = '#c9c9c9';
-  roughnessContext.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 360; i += 1) {
-    const value = Math.round(130 + random() * 110);
-    roughnessContext.fillStyle = `rgb(${value}, ${value}, ${value})`;
-    roughnessContext.fillRect(random() * 128, random() * 128, 1 + random() * 3, 1 + random() * 3);
-  }
-
-  const color = new THREE.CanvasTexture(colorCanvas);
-  color.colorSpace = THREE.SRGBColorSpace;
-  const roughness = new THREE.CanvasTexture(roughnessCanvas);
-  for (const texture of [color, roughness]) {
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(2, 2);
-    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  }
-  return { color, roughness };
-}
-
+const maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 const surfaces: Record<SurfaceType, SurfaceMaps> = {
-  plaster: createSurfaceMaps(7, 'stone'),
-  concrete: createSurfaceMaps(17, 'stone'),
-  tile: createSurfaceMaps(31, 'tile'),
-  wood: createSurfaceMaps(43, 'grain'),
-  rust: createSurfaceMaps(59, 'stone'),
+  plaster: createProceduralPBRMaps('plaster', { seed: 7, maxAnisotropy }),
+  concrete: createProceduralPBRMaps('concrete', { seed: 17, maxAnisotropy }),
+  tile: createProceduralPBRMaps('tile', { seed: 31, maxAnisotropy }),
+  wood: createProceduralPBRMaps('wood', { seed: 43, maxAnisotropy }),
+  rust: createProceduralPBRMaps('rust', { seed: 59, maxAnisotropy }),
 };
 const statics: THREE.Mesh[] = [...buildWorld(scene)];
 
@@ -185,9 +108,12 @@ function box(
   const material = new THREE.MeshStandardMaterial({
     color,
     map: maps.color,
+    normalMap: maps.normal,
+    normalScale: maps.normalScale,
     roughnessMap: maps.roughness,
-    roughness: surface === 'tile' ? 0.88 : 0.94,
-    metalness: surface === 'rust' ? 0.18 : 0.02,
+    metalnessMap: maps.metalness,
+    roughness: 1,
+    metalness: 1,
   });
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
   const area = legacyAreaAt(x);
