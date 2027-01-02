@@ -107,11 +107,12 @@ export const STRINGS = {
     storageError: 'Penyimpanan tidak tersedia:',
     introSkip: 'Lewati (Esc / Spasi)',
     introLines: [
-      '2009 — Jalur lintas bukit menuju Wanasetra.',
-      'Mobil keluarga mogok di tengah kabut malam. Sebagai anak tertua, kamu keluar mencari sinyal ponsel.',
-      'Kabut menelan jalan setapak menuju Desa Wanasetra. Dari bangunan tua di depan, terdengar suara lirih meminta tolong...',
+      '2009 — Malam itu, mobil keluarga mogok di jalur bukit berkabut.',
+      'Sebagai anak tertua, kamu keluar mencari sinyal ponsel dan tersesat ke Desa Wanasetra.',
+      'Di depan stasiun radio yang menyala redup, baterai ponselmu akhirnya mati.',
     ],
     introCryHelp: '"...tolong... ada orang di luar...?"',
+    introWakeThought: '...apa itu tadi? Aku harus mencari jalan keluar dari sini.',
     borderWhisper: 'Jalan itu tidak membawamu kembali...',
   },
   en: {
@@ -222,11 +223,12 @@ export const STRINGS = {
     storageError: 'Save storage unavailable:',
     introSkip: 'Skip (Esc / Space)',
     introLines: [
-      '2009 — Mountain road toward Wanasetra.',
-      'The family car stalled in the night fog. As the oldest sibling, you stepped out to find a phone signal.',
-      'Fog swallowed the trail into Desa Wanasetra. From the dark building ahead, a muffled voice cries for help...',
+      '2009 — That night, the family car stalled on the fogged mountain road.',
+      'As the oldest sibling, you left to find a phone signal and stumbled into Desa Wanasetra.',
+      'Outside a dimly lit radio station, your phone finally dies.',
     ],
     introCryHelp: '"...help... is anyone out there...?"',
+    introWakeThought: '...what was that? I need to find a way out of here.',
     borderWhisper: 'The road does not lead back...',
   },
 } as const;

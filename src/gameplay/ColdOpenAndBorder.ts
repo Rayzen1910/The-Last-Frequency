@@ -1,7 +1,7 @@
 export type ColdOpenPhase =
   | 'idle'
-  | 'story'
-  | 'walk'
+  | 'approach'
+  | 'walkIn'
   | 'jumpscare'
   | 'faint'
   | 'wakeup'
@@ -90,11 +90,13 @@ export interface ColdOpenFrame {
   readonly roll: number;
   /** 0 = eyes wide open, 1 = eyes fully shut */
   readonly eyelidClose: number;
+  /** 0 = hidden, 1 = cinematic letterbox visible */
+  readonly letterbox: number;
   /** 0 = no flash, 1 = bright jumpscare flash */
   readonly flash: number;
-  readonly storyText: string;
-  readonly storyVisible: boolean;
-  readonly captionVisible: boolean;
+  readonly subtitleText: string;
+  readonly subtitleVisible: boolean;
+  readonly subtitleItalic: boolean;
   readonly showMonster: boolean;
   readonly monsterPos: Vec3;
   readonly monsterFacing: Vec3;
@@ -102,6 +104,8 @@ export interface ColdOpenFrame {
 
 export interface ColdOpenCallbacks {
   readonly storyLines: readonly string[];
+  readonly cryHelpLine: string;
+  readonly wakeThought: string;
   readonly walkStart: Vec3;
   readonly walkMid: Vec3;
   readonly walkEnd: Vec3;
@@ -111,28 +115,23 @@ export interface ColdOpenCallbacks {
   onComplete?: (skipped: boolean) => void;
 }
 
-const STORY_CHARS_PER_SEC = 44;
-const STORY_HOLD_SECONDS = 1.65;
-const WALK_DURATION = 4.2;
+const APPROACH_DURATION = 9.0;
+const WALK_IN_DURATION = 4.2;
 const JUMPSCARE_DURATION = 0.68; // 0.5-0.8 s target
 const FAINT_DURATION = 1.35;
-const WAKEUP_DURATION = 1.75;
+const WAKEUP_DURATION = 2.6;
 
 /**
  * Lightweight scripted cold-open sequence controller (engine-agnostic).
- * Phases: story -> walk -> jumpscare -> faint -> wakeup -> done.
+ * Phases: approach -> walkIn -> jumpscare -> faint -> wakeup -> done.
  */
 export class ColdOpenSequence {
   private phase: ColdOpenPhase = 'idle';
   private phaseTime = 0;
-  private storyChars = 0;
-  private storyHold = 0;
-  private readonly fullStoryText: string;
   private readonly callbacks: ColdOpenCallbacks;
 
   constructor(callbacks: ColdOpenCallbacks) {
     this.callbacks = callbacks;
-    this.fullStoryText = callbacks.storyLines.join('\n\n');
   }
 
   get currentPhase(): ColdOpenPhase {
@@ -144,11 +143,9 @@ export class ColdOpenSequence {
   }
 
   start(): void {
-    this.phase = 'story';
+    this.phase = 'approach';
     this.phaseTime = 0;
-    this.storyChars = 0;
-    this.storyHold = 0;
-    this.callbacks.onPhaseChange?.('story');
+    this.callbacks.onPhaseChange?.('approach');
   }
 
   skip(): void {
@@ -173,19 +170,12 @@ export class ColdOpenSequence {
     const safeDt = Math.max(0, Math.min(dt, 0.1));
     this.phaseTime += safeDt;
 
-    if (this.phase === 'story') {
-      if (this.storyChars < this.fullStoryText.length) {
-        this.storyChars = Math.min(this.fullStoryText.length, this.storyChars + safeDt * STORY_CHARS_PER_SEC);
-      } else {
-        this.storyHold += safeDt;
-        if (this.storyHold >= STORY_HOLD_SECONDS) {
-          this.advancePhase('walk');
-        }
-      }
+    if (this.phase === 'approach' && this.phaseTime >= APPROACH_DURATION) {
+      this.advancePhase('walkIn');
       return;
     }
 
-    if (this.phase === 'walk' && this.phaseTime >= WALK_DURATION) {
+    if (this.phase === 'walkIn' && this.phaseTime >= WALK_IN_DURATION) {
       this.advancePhase('jumpscare');
       return;
     }
@@ -206,7 +196,16 @@ export class ColdOpenSequence {
   }
 
   sample(reducedMotion: boolean): ColdOpenFrame {
-    const { walkStart, walkMid, walkEnd, wakeSpawn, wakeYaw } = this.callbacks;
+    const {
+      storyLines,
+      cryHelpLine,
+      wakeThought,
+      walkStart,
+      walkMid,
+      walkEnd,
+      wakeSpawn,
+      wakeYaw,
+    } = this.callbacks;
     const wakeDirX = -Math.sin(wakeYaw);
     const wakeDirZ = -Math.cos(wakeYaw);
     const wakeLook: Vec3 = {
@@ -215,56 +214,82 @@ export class ColdOpenSequence {
       z: wakeSpawn.z + wakeDirZ * 4,
     };
 
-    if (this.phase === 'story') {
-      return {
-        phase: 'story',
-        active: true,
-        cameraPos: walkStart,
-        lookAt: walkEnd,
-        roll: 0,
-        eyelidClose: 1,
-        flash: 0,
-        storyText: this.fullStoryText.slice(0, Math.floor(this.storyChars)),
-        storyVisible: true,
-        captionVisible: false,
-        showMonster: false,
-        monsterPos: { x: walkEnd.x, y: 0, z: walkEnd.z },
-        monsterFacing: { x: -1, y: 0, z: 0 },
-      };
-    }
-
     const fwdXRaw = walkEnd.x - walkStart.x;
     const fwdZRaw = walkEnd.z - walkStart.z;
     const fwdLen = Math.hypot(fwdXRaw, fwdZRaw) || 1;
     const fwdX = fwdXRaw / fwdLen;
     const fwdZ = fwdZRaw / fwdLen;
     const monsterFacing: Vec3 = { x: -fwdX, y: 0, z: -fwdZ };
+    // Right vector perpendicular to forward path for subtle look-around & sway.
+    const rightX = -fwdZ;
+    const rightZ = fwdX;
 
-    if (this.phase === 'walk') {
-      const u = clamp01(this.phaseTime / WALK_DURATION);
+    if (this.phase === 'approach') {
+      const u = clamp01(this.phaseTime / APPROACH_DURATION);
       const t = smoothstep(u);
-      const posX =
-        t < 0.5
-          ? lerp(walkStart.x, walkMid.x, t * 2)
-          : lerp(walkMid.x, walkEnd.x, (t - 0.5) * 2);
-      const posZ =
-        t < 0.5
-          ? lerp(walkStart.z, walkMid.z, t * 2)
-          : lerp(walkMid.z, walkEnd.z, (t - 0.5) * 2);
-      const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 5.2) * 0.045;
-      const sway = reducedMotion ? 0 : Math.sin(this.phaseTime * 2.6) * 0.06;
-      const eyeY = lerp(walkStart.y, walkEnd.y, t) + bob;
+      const posX = lerp(walkStart.x, walkMid.x, t);
+      const posZ = lerp(walkStart.z, walkMid.z, t);
+      const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 4.4) * 0.04;
+      const sway = reducedMotion ? 0 : Math.sin(this.phaseTime * 2.2) * 0.05;
+      const eyeY = lerp(walkStart.y, walkMid.y, t) + bob;
+
+      // Cycle timed 2009 origin story lines across the approach shot.
+      const lineCount = storyLines.length;
+      const segLen = lineCount > 0 ? APPROACH_DURATION / lineCount : APPROACH_DURATION;
+      const lineIdx = lineCount > 0 ? Math.min(lineCount - 1, Math.floor(this.phaseTime / segLen)) : -1;
+      const localT = lineCount > 0 ? (this.phaseTime - lineIdx * segLen) / segLen : 0;
+      const subtitleVisible = lineIdx >= 0 && localT > 0.06 && localT < 0.92;
+
       return {
-        phase: 'walk',
+        phase: 'approach',
         active: true,
-        cameraPos: { x: posX, y: eyeY, z: posZ + sway },
-        lookAt: { x: walkEnd.x + fwdX * 4.0, y: 1.52 + bob * 0.5, z: walkEnd.z + fwdZ * 4.0 + sway * 1.4 },
-        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 2.1) * 0.015,
-        eyelidClose: clamp01(1 - u / 0.18),
+        cameraPos: { x: posX + rightX * sway, y: eyeY, z: posZ + rightZ * sway },
+        lookAt: {
+          x: walkEnd.x + fwdX * 3.5 + rightX * sway * 1.3,
+          y: 1.56 + bob * 0.45,
+          z: walkEnd.z + fwdZ * 3.5 + rightZ * sway * 1.3,
+        },
+        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 1.8) * 0.014,
+        eyelidClose: clamp01(1 - u / 0.14),
+        letterbox: clamp01(u / 0.08),
         flash: 0,
-        storyText: '',
-        storyVisible: false,
-        captionVisible: this.phaseTime > 0.7 && this.phaseTime < WALK_DURATION - 0.4,
+        subtitleText: lineIdx >= 0 ? storyLines[lineIdx] : '',
+        subtitleVisible,
+        subtitleItalic: false,
+        showMonster: false,
+        monsterPos: { x: walkEnd.x + fwdX * 1.9, y: 0, z: walkEnd.z + fwdZ * 1.9 },
+        monsterFacing,
+      };
+    }
+
+    if (this.phase === 'walkIn') {
+      const u = clamp01(this.phaseTime / WALK_IN_DURATION);
+      // Pause briefly near the doorway as the muffled cry plays, then glide inside.
+      const moveT = smoothstep(clamp01((u - 0.18) / 0.82));
+      const posX = lerp(walkMid.x, walkEnd.x, moveT);
+      const posZ = lerp(walkMid.z, walkEnd.z, moveT);
+      const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 4.8) * 0.032 * (0.3 + moveT * 0.7);
+      // Subtle anxious glance around the dim interior once inside.
+      const lookPan = reducedMotion ? 0 : Math.sin(clamp01((u - 0.45) / 0.55) * Math.PI * 1.6) * 0.85;
+      const eyeY = lerp(walkMid.y, walkEnd.y, moveT) + bob;
+      const cryVisible = this.phaseTime > 0.2 && this.phaseTime < 2.55;
+
+      return {
+        phase: 'walkIn',
+        active: true,
+        cameraPos: { x: posX, y: eyeY, z: posZ },
+        lookAt: {
+          x: walkEnd.x + fwdX * 4.0 + rightX * lookPan,
+          y: 1.52 + bob * 0.4,
+          z: walkEnd.z + fwdZ * 4.0 + rightZ * lookPan,
+        },
+        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 2.1) * 0.015,
+        eyelidClose: 0,
+        letterbox: 1,
+        flash: 0,
+        subtitleText: cryHelpLine,
+        subtitleVisible: cryVisible,
+        subtitleItalic: true,
         showMonster: false,
         monsterPos: { x: walkEnd.x + fwdX * 1.9, y: 0, z: walkEnd.z + fwdZ * 1.9 },
         monsterFacing,
@@ -287,10 +312,11 @@ export class ColdOpenSequence {
         lookAt: { x: monsterPos.x, y: 1.72 + shakeY * 0.7, z: monsterPos.z },
         roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 54) * 0.075,
         eyelidClose: 0,
+        letterbox: 1,
         flash,
-        storyText: '',
-        storyVisible: false,
-        captionVisible: false,
+        subtitleText: '',
+        subtitleVisible: false,
+        subtitleItalic: false,
         showMonster: true,
         monsterPos,
         monsterFacing,
@@ -309,10 +335,11 @@ export class ColdOpenSequence {
         lookAt: { x: monsterPos.x, y: lerp(1.6, 0.75, e), z: monsterPos.z + e * 0.4 },
         roll: reducedMotion ? e * 0.12 : e * 0.58,
         eyelidClose: clamp01(u * 1.35),
+        letterbox: 1,
         flash: 0,
-        storyText: '',
-        storyVisible: false,
-        captionVisible: false,
+        subtitleText: '',
+        subtitleVisible: false,
+        subtitleItalic: false,
         showMonster: u < 0.65,
         monsterPos,
         monsterFacing,
@@ -321,30 +348,32 @@ export class ColdOpenSequence {
 
     if (this.phase === 'wakeup') {
       const u = clamp01(this.phaseTime / WAKEUP_DURATION);
-      const rise = smoothstep(clamp01((u - 0.15) / 0.85));
+      const rise = smoothstep(clamp01((u - 0.12) / 0.72));
       // Two soft eyelid blinks before opening fully.
       let eyelidClose = 0;
-      if (u < 0.22) {
-        eyelidClose = lerp(1, 0.35, u / 0.22);
-      } else if (u < 0.36) {
-        eyelidClose = lerp(0.35, 0.92, (u - 0.22) / 0.14);
-      } else if (u < 0.62) {
-        eyelidClose = lerp(0.92, 0.18, (u - 0.36) / 0.26);
+      if (u < 0.18) {
+        eyelidClose = lerp(1, 0.35, u / 0.18);
+      } else if (u < 0.29) {
+        eyelidClose = lerp(0.35, 0.92, (u - 0.18) / 0.11);
+      } else if (u < 0.5) {
+        eyelidClose = lerp(0.92, 0.15, (u - 0.29) / 0.21);
       } else {
-        eyelidClose = lerp(0.18, 0, (u - 0.62) / 0.38);
+        eyelidClose = lerp(0.15, 0, (u - 0.5) / 0.28);
       }
       const eyeY = lerp(0.42, 1.6, rise);
+      const wakeSubVisible = u > 0.38 && u < 0.95;
       return {
         phase: 'wakeup',
         active: true,
         cameraPos: { x: wakeSpawn.x, y: eyeY, z: wakeSpawn.z },
         lookAt: { x: wakeLook.x, y: lerp(0.95, 1.55, rise), z: wakeLook.z },
         roll: reducedMotion ? 0 : lerp(0.16, 0, rise),
-        eyelidClose,
+        eyelidClose: clamp01(eyelidClose),
+        letterbox: clamp01(1 - (u - 0.76) / 0.24),
         flash: 0,
-        storyText: '',
-        storyVisible: false,
-        captionVisible: false,
+        subtitleText: wakeThought,
+        subtitleVisible: wakeSubVisible,
+        subtitleItalic: true,
         showMonster: false,
         monsterPos: { x: 0, y: 0, z: 0 },
         monsterFacing: { x: 0, y: 0, z: 1 },
@@ -358,10 +387,11 @@ export class ColdOpenSequence {
       lookAt: wakeLook,
       roll: 0,
       eyelidClose: 0,
+      letterbox: 0,
       flash: 0,
-      storyText: '',
-      storyVisible: false,
-      captionVisible: false,
+      subtitleText: '',
+      subtitleVisible: false,
+      subtitleItalic: false,
       showMonster: false,
       monsterPos: { x: 0, y: 0, z: 0 },
       monsterFacing: { x: 0, y: 0, z: 1 },

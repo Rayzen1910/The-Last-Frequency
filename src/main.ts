@@ -90,8 +90,8 @@ function requiredElement<T extends Element>(selector: string): T {
 }
 
 const el = (id: string) => requiredElement<HTMLElement>(`#${id}`);
-const introOverlay = el('introOverlay');
-const introText = el('introText');
+const letterboxTop = el('letterboxTop');
+const letterboxBottom = el('letterboxBottom');
 const introSkip = requiredElement<HTMLButtonElement>('#introSkip');
 const introCaption = el('introCaption');
 const eyelidTop = el('eyelidTop');
@@ -99,7 +99,6 @@ const eyelidBottom = el('eyelidBottom');
 const introFlash = el('introFlash');
 const borderVignette = el('borderVignette');
 introSkip.textContent = t.introSkip;
-introCaption.textContent = t.introCryHelp;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, getQualityConfig('medium').pixelRatioCap));
 renderer.setSize(innerWidth, innerHeight);
@@ -956,10 +955,12 @@ let borderStaticTimer = 0;
 let borderWhisperTimer = 0;
 
 function resetIntroOverlays(): void {
-  introOverlay.hidden = true;
   introSkip.hidden = true;
   introCaption.style.opacity = '0';
+  introCaption.textContent = '';
   introFlash.style.opacity = '0';
+  letterboxTop.style.transform = 'translateY(-100%)';
+  letterboxBottom.style.transform = 'translateY(100%)';
   eyelidTop.style.transform = 'translateY(-100%)';
   eyelidBottom.style.transform = 'translateY(100%)';
 }
@@ -984,19 +985,21 @@ function finishColdOpenToGameplay(): void {
 
 const coldOpen = new ColdOpenSequence({
   storyLines: t.introLines,
+  cryHelpLine: t.introCryHelp,
+  wakeThought: t.introWakeThought,
   walkStart: { x: introWalkStart.x, y: 1.58, z: introWalkStart.z },
   walkMid: { x: introWalkMid.x, y: 1.6, z: introWalkMid.z },
   walkEnd: { x: introWalkEnd.x, y: 1.6, z: introWalkEnd.z },
   wakeSpawn: { x: initialSpawn.x, y: initialSpawn.y, z: initialSpawn.z },
   wakeYaw: initialSpawn.yaw,
   onPhaseChange: (phase) => {
-    if (phase === 'story') {
-      introOverlay.hidden = false;
+    if (phase === 'approach') {
       introSkip.hidden = false;
-      introCaption.style.opacity = '0';
-    } else if (phase === 'walk') {
-      introOverlay.hidden = true;
+      introStaticTimer = 0.6;
+      audio.playRadioStatic(0.22, 1.0);
+    } else if (phase === 'walkIn') {
       introSkip.hidden = false;
+      introStaticTimer = 0.45;
       audio.playRadioStatic(0.45, 0.9);
       audio.playTone(290, 'creature', 0.45, 0.045, { x: introWalkEnd.x, y: 1.4, z: introWalkEnd.z });
     } else if (phase === 'jumpscare') {
@@ -1767,11 +1770,19 @@ const loop = new GameLoop({
     }
     if (coldOpen.isActive) {
       coldOpen.update(dt);
-      if (coldOpen.currentPhase === 'walk') {
+      if (coldOpen.currentPhase === 'approach') {
         introStaticTimer -= dt;
         if (introStaticTimer <= 0) {
-          introStaticTimer = 1.1;
+          introStaticTimer = 2.0;
+          audio.playRadioStatic(0.18, 0.7);
+        }
+      } else if (coldOpen.currentPhase === 'walkIn') {
+        introStaticTimer -= dt;
+        if (introStaticTimer <= 0) {
+          introStaticTimer = 1.05;
           audio.playRadioStatic(0.28, 0.55);
+          // Subtle GSM interference pulse near the doorway.
+          audio.playTone(940, 'radio', 0.06, 0.022);
         }
       }
       return;
@@ -1972,10 +1983,15 @@ const loop = new GameLoop({
     const reducedMotion = prefersReducedMotion.matches || reduceMotionSetting.checked;
     if (coldOpen.isActive) {
       const frame = coldOpen.sample(reducedMotion);
-      introOverlay.hidden = !frame.storyVisible;
-      introText.textContent = frame.storyText;
       introSkip.hidden = false;
-      introCaption.style.opacity = frame.captionVisible ? '1' : '0';
+      const barPct = (1 - frame.letterbox) * 100;
+      letterboxTop.style.transform = `translateY(-${barPct.toFixed(1)}%)`;
+      letterboxBottom.style.transform = `translateY(${barPct.toFixed(1)}%)`;
+      if (introCaption.textContent !== frame.subtitleText) {
+        introCaption.textContent = frame.subtitleText;
+      }
+      introCaption.style.fontStyle = frame.subtitleItalic ? 'italic' : 'normal';
+      introCaption.style.opacity = frame.subtitleVisible ? '1' : '0';
       introFlash.style.opacity = String(frame.flash);
       const closePct = (1 - frame.eyelidClose) * 100;
       eyelidTop.style.transform = `translateY(-${closePct.toFixed(1)}%)`;
