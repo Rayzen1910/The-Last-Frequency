@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   BloomEffect,
+  ChromaticAberrationEffect,
   EffectComposer,
   EffectPass,
   RenderPass,
@@ -109,8 +110,13 @@ const vignette = new VignetteEffect({
   offset: initialFilmEffect.vignetteOffset,
   darkness: initialFilmEffect.vignetteDarkness,
 });
+const chromaticAberration = new ChromaticAberrationEffect({
+  offset: new THREE.Vector2(0, 0),
+  radialModulation: true,
+  modulationOffset: 0.35,
+});
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new EffectPass(camera, bloom, colorGrading, toneMapping, filmGrain, vignette));
+composer.addPass(new EffectPass(camera, bloom, colorGrading, toneMapping, filmGrain, vignette, chromaticAberration));
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -229,9 +235,9 @@ const props = {
   answer: box(0.5, 0.8, 0.2, 102, 0.4, 11, 0x49372b, false, 'rust'),
 };
 
-scene.add(new THREE.HemisphereLight(0x8fa4c2, 0x2c3035, 0.92));
-scene.add(new THREE.AmbientLight(0x4b5868, 0.36));
-const moonlight = new THREE.DirectionalLight(0x8ea4be, 0.58);
+scene.add(new THREE.HemisphereLight(0x95b2cb, 0x2e3940, 0.96));
+scene.add(new THREE.AmbientLight(0x475c6a, 0.4));
+const moonlight = new THREE.DirectionalLight(0x9db8d0, 0.66);
 moonlight.position.set(-5, 8, 7);
 moonlight.castShadow = true;
 moonlight.shadow.mapSize.set(512, 512);
@@ -243,7 +249,7 @@ moonlight.shadow.camera.top = 18;
 moonlight.shadow.camera.bottom = -18;
 scene.add(moonlight);
 
-const neon = new THREE.PointLight(0xb7d2ca, 12, 22, 1.8);
+const neon = new THREE.PointLight(0xa8cfc9, 12, 22, 1.8);
 const neonPosition = worldFromLegacy('radio-station', -1, -5);
 neon.position.set(neonPosition.x, 2.68, neonPosition.z);
 const lamp = new THREE.PointLight(0xc8a858, 12, 13, 1.8);
@@ -252,7 +258,39 @@ lamp.position.set(lampPosition.x, 2.68, lampPosition.z);
 const distantNeon = new THREE.PointLight(0x9abdb5, 10, 20, 1.8);
 const facilityLightPosition = worldFromLegacy('facility', 95, 0);
 distantNeon.position.set(facilityLightPosition.x, 2.68, facilityLightPosition.z);
-scene.add(neon, lamp, distantNeon);
+// Amnesia-style warm tungsten practical lights contrasting cold teal-blue shadows in generator zones.
+const gensetLight = new THREE.PointLight(0xc8a858, 13, 14, 1.8);
+const gensetLightPos = worldFromLegacy('radio-station', -7.6, -10.4);
+gensetLight.position.set(gensetLightPos.x, 2.55, gensetLightPos.z);
+const facilityGensetLight = new THREE.PointLight(0xc8a858, 12, 15, 1.8);
+const facilityGensetLightPos = worldFromLegacy('facility', 87, 8);
+facilityGensetLight.position.set(facilityGensetLightPos.x, 2.55, facilityGensetLightPos.z);
+// Voices of the Void-style localized amber practical glow anchoring the 97.3 MHz radio desk.
+const radioDeskLight = new THREE.PointLight(0xd99b38, 6.5, 9, 1.9);
+const radioDeskLightPos = worldFromLegacy('radio-station', 8, -11.55);
+radioDeskLight.position.set(radioDeskLightPos.x, 1.65, radioDeskLightPos.z);
+scene.add(neon, lamp, distantNeon, gensetLight, facilityGensetLight, radioDeskLight);
+
+const gensetBulb = box(0.22, 0.08, 0.22, -7.8, 2.9, -10.8, 0xc8a858, false, 'rust');
+if (gensetBulb.material instanceof THREE.MeshStandardMaterial) {
+  gensetBulb.material.emissive.setHex(0xc8a858);
+  gensetBulb.material.emissiveIntensity = 0.72;
+}
+const radioDialGlow = box(0.46, 0.14, 0.04, 8, 1.0, -11.68, 0xd99b38, false, 'wood');
+if (radioDialGlow.material instanceof THREE.MeshStandardMaterial) {
+  radioDialGlow.material.emissive.setHex(0xd99b38);
+  radioDialGlow.material.emissiveIntensity = 0.75;
+}
+const radioGreenLed = box(0.08, 0.06, 0.04, 7.66, 1.0, -11.68, 0x57b878, false, 'wood');
+if (radioGreenLed.material instanceof THREE.MeshStandardMaterial) {
+  radioGreenLed.material.emissive.setHex(0x57b878);
+  radioGreenLed.material.emissiveIntensity = 0.5;
+}
+const radioRedLed = box(0.08, 0.06, 0.04, 8.34, 1.0, -11.68, 0xc4453a, false, 'wood');
+if (radioRedLed.material instanceof THREE.MeshStandardMaterial) {
+  radioRedLed.material.emissive.setHex(0xc4453a);
+  radioRedLed.material.emissiveIntensity = 0.55;
+}
 
 const tubeColor = new THREE.Color(0x9abdb5);
 const neonTubeLegacyPositions = [[-1, -5], [-7.5, -10.6], [1, 3]] as const;
@@ -1637,10 +1675,27 @@ const loop = new GameLoop({
     ghost.rotation.y = Math.atan2(-listenerFacing.x, -listenerFacing.z);
     ghost.visible = slice.gensetOn;
     const reducedMotion = prefersReducedMotion.matches || reduceMotionSetting.checked;
-    const flicker = !reducedMotion && Math.sin(clock * 5.2) > 0.985 ? 0.42 : 1;
-    neon.intensity = (slice.gensetOn ? 14 : 9) * flicker;
+    const ballastHum = !reducedMotion
+      ? (Math.sin(clock * 5.2) > 0.985 ? 0.42 : Math.sin(clock * 27.3) > 0.992 ? 0.72 : 1)
+      : 1;
+    neon.intensity = (slice.gensetOn ? 14 : 9) * ballastHum;
     if (neon.intensity < 1) {
       neon.intensity = 1;
+    }
+    const gensetDip = !reducedMotion && slice.gensetOn && Math.sin(clock * 14.7) > 0.94 ? 0.84 : 1;
+    gensetLight.intensity = (slice.gensetOn ? 13.5 : 5.5) * gensetDip;
+    facilityGensetLight.intensity = (slice.gensetOn ? 12 : 4.5) * gensetDip;
+    if (gensetBulb.material instanceof THREE.MeshStandardMaterial) {
+      gensetBulb.material.emissiveIntensity = (slice.gensetOn ? 0.78 : 0.25) * gensetDip;
+    }
+    const tuneProximity = Math.max(0, 1 - Math.abs(slice.frequency - TARGET_FREQUENCY) / 1.5);
+    const deskPulse = !reducedMotion ? 0.92 + Math.sin(clock * 2.1) * 0.08 : 1;
+    radioDeskLight.intensity = (5.8 + tuneProximity * 2.4) * deskPulse;
+    if (radioGreenLed.material instanceof THREE.MeshStandardMaterial) {
+      radioGreenLed.material.emissiveIntensity = 0.25 + tuneProximity * 0.95;
+    }
+    if (radioRedLed.material instanceof THREE.MeshStandardMaterial) {
+      radioRedLed.material.emissiveIntensity = slice.gensetOn ? 0.35 + (1 - tuneProximity) * 0.55 : 0.2;
     }
     const visualDanger = Math.min(1, dangerLevel * Number(horrorIntensity.dataset.visualScale ?? '1'));
     colorGrading.setDanger(visualDanger);
@@ -1663,6 +1718,12 @@ const loop = new GameLoop({
     if (filmState.animateGrain) {
       filmGrain.setTime(clock);
     }
+    const stabilityStress = Math.max(0, Math.min(1, (45 - stats.stability) / 45));
+    const caAmount =
+      filmEffectsSetting.checked && !reducedMotion && stabilityStress > 0
+        ? stabilityStress * stabilityStress * 0.0022 * Number(horrorIntensity.dataset.visualScale ?? '1')
+        : 0;
+    chromaticAberration.offset.set(caAmount, caAmount * 0.45);
     listenerModel.setDanger(visualDanger);
     listenerModel.update(dt);
     nightFog.update({
@@ -1674,12 +1735,19 @@ const loop = new GameLoop({
       reducedMotion,
     });
     const lowBatteryCut = !reducedMotion && Math.sin(clock * 3.1) > 0.995 ? 0.38 : 1;
-    flashlight.intensity = 95 * lowBatteryCut;
+    const listenerFlicker =
+      !reducedMotion &&
+      visualDanger > 0.08 &&
+      Math.sin(clock * 23.7 + Math.sin(clock * 6.3) * 2.1) > 1 - visualDanger * 0.28
+        ? 0.62 - visualDanger * 0.24
+        : 1;
+    const flashlightFactor = Math.min(lowBatteryCut, listenerFlicker);
+    flashlight.intensity = 95 * flashlightFactor;
     beam.update({
       dt,
       area: currentArea,
       flashlightOn: flashlight.visible,
-      intensityFactor: lowBatteryCut,
+      intensityFactor: flashlightFactor,
       visualDanger,
       clock,
       reducedMotion,
@@ -1695,10 +1763,10 @@ const loop = new GameLoop({
       area: currentArea,
       playerPosition: player.position,
       flashlightOn: flashlight.visible,
-      flashlightIntensityFactor: lowBatteryCut,
+      flashlightIntensityFactor: flashlightFactor,
       flashlightPosition: flashlightWorldPos,
       flashlightDirection: flashlightWorldDir,
-      neonFlickering: flicker < 1,
+      neonFlickering: ballastHum < 1,
       generatorOn: slice.gensetOn,
       reducedMotion,
     });

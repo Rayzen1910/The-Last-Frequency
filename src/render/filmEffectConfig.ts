@@ -25,18 +25,18 @@ export const FILM_EFFECT_PROFILES: Readonly<Record<RenderQualityPreset, FilmEffe
   Object.freeze({
     low: Object.freeze({
       vignetteOffset: 0.5,
-      vignetteDarkness: 0.16,
-      grainOpacity: 0.006,
+      vignetteDarkness: 0.17,
+      grainOpacity: 0.007,
     }),
     medium: Object.freeze({
-      vignetteOffset: 0.48,
-      vignetteDarkness: 0.21,
-      grainOpacity: 0.01,
+      vignetteOffset: 0.47,
+      vignetteDarkness: 0.22,
+      grainOpacity: 0.011,
     }),
     high: Object.freeze({
-      vignetteOffset: 0.46,
-      vignetteDarkness: 0.24,
-      grainOpacity: 0.013,
+      vignetteOffset: 0.45,
+      vignetteDarkness: 0.25,
+      grainOpacity: 0.014,
     }),
   });
 

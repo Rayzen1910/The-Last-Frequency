@@ -29,43 +29,43 @@ export interface Rgb01 {
 
 /** Signature aged yellow lamp accent matching THE LAST FREQUENCY palette. */
 export const WARM_LAMP_ACCENT_HEX = 0xc8a858;
-/** Cool slate-blue night shadow base. */
-export const COOL_NIGHT_SHADOW_HEX = 0x1b2b3a;
+/** Desaturated cold teal-blue night shadow base. */
+export const COOL_NIGHT_SHADOW_HEX = 0x162d38;
 /** Muted dark crimson tint for extreme Listener proximity. */
 export const DANGER_GRADE_HEX = 0x7d2624;
 
 export const COLOR_GRADING_PRESETS: Readonly<Record<RenderQualityPreset, ColorGradingConfig>> =
   Object.freeze({
     low: Object.freeze({
-      exposure: 1.42,
-      contrast: 1.04,
-      saturation: 0.92,
+      exposure: 1.44,
+      contrast: 1.05,
+      saturation: 0.9,
       shadowTintHex: COOL_NIGHT_SHADOW_HEX,
-      shadowStrength: 0.1,
+      shadowStrength: 0.11,
       highlightTintHex: WARM_LAMP_ACCENT_HEX,
-      highlightStrength: 0.08,
+      highlightStrength: 0.09,
       dangerTintHex: DANGER_GRADE_HEX,
       maxDangerStrength: 0.11,
     }),
     medium: Object.freeze({
-      exposure: 1.48,
-      contrast: 1.06,
-      saturation: 0.91,
+      exposure: 1.5,
+      contrast: 1.07,
+      saturation: 0.89,
       shadowTintHex: COOL_NIGHT_SHADOW_HEX,
-      shadowStrength: 0.12,
+      shadowStrength: 0.13,
       highlightTintHex: WARM_LAMP_ACCENT_HEX,
-      highlightStrength: 0.1,
+      highlightStrength: 0.11,
       dangerTintHex: DANGER_GRADE_HEX,
       maxDangerStrength: 0.14,
     }),
     high: Object.freeze({
-      exposure: 1.52,
-      contrast: 1.07,
-      saturation: 0.9,
+      exposure: 1.54,
+      contrast: 1.08,
+      saturation: 0.88,
       shadowTintHex: COOL_NIGHT_SHADOW_HEX,
-      shadowStrength: 0.14,
+      shadowStrength: 0.15,
       highlightTintHex: WARM_LAMP_ACCENT_HEX,
-      highlightStrength: 0.12,
+      highlightStrength: 0.13,
       dangerTintHex: DANGER_GRADE_HEX,
       maxDangerStrength: 0.15,
     }),
