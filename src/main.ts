@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, VignetteEffect } from 'postprocessing';
 import { getQualityConfig, resolveRenderQuality } from './render/quality';
 import { NightHeightFog } from './render/NightHeightFog';
+import { GpuParticles } from './render/GpuParticles';
+import type { SparkEmitterDef } from './render/particleConfig';
 import type { SoundEvent } from './core/EventBus';
 import { GameLoop } from './core/GameLoop';
 import { PlayerController } from './player/PlayerController';
@@ -211,7 +213,8 @@ distantNeon.position.set(facilityLightPosition.x, 2.6, facilityLightPosition.z);
 scene.add(neon, lamp, distantNeon);
 
 const tubeColor = new THREE.Color(0x9abdb5);
-for (const [x, z] of [[-1, -5], [-7.5, -10.6], [1, 3]] as const) {
+const neonTubeLegacyPositions = [[-1, -5], [-7.5, -10.6], [1, 3]] as const;
+for (const [x, z] of neonTubeLegacyPositions) {
   const tube = box(1.4, 0.06, 0.12, x, 2.79, z, 0x9abdb5, false, 'concrete');
   const tubeMaterial = tube.material;
   if (tubeMaterial instanceof THREE.MeshStandardMaterial) {
@@ -219,6 +222,27 @@ for (const [x, z] of [[-1, -5], [-7.5, -10.6], [1, 3]] as const) {
     tubeMaterial.emissiveIntensity = 0.55;
   }
 }
+const sparkEmitters: SparkEmitterDef[] = [
+  ...neonTubeLegacyPositions.map(([x, z]): SparkEmitterDef => {
+    const pos = worldFromLegacy('radio-station', x, z);
+    return { kind: 'neon', x: pos.x, y: 2.72, z: pos.z };
+  }),
+  { kind: 'neon', x: distantNeon.position.x, y: distantNeon.position.y + 0.08, z: distantNeon.position.z },
+  { kind: 'generator', x: things.genset.position.x, y: things.genset.position.y + 0.52, z: things.genset.position.z },
+  {
+    kind: 'generator',
+    x: props.facilityGenerator.position.x,
+    y: props.facilityGenerator.position.y + 0.62,
+    z: props.facilityGenerator.position.z,
+  },
+];
+const gpuParticles = new GpuParticles(
+  scene,
+  'radio-station',
+  'medium',
+  sparkEmitters,
+  Math.min(devicePixelRatio, getQualityConfig('medium').pixelRatioCap),
+);
 const safeGlow = box(0.45, 0.08, 0.16, 0, 2.78, 12, 0xc8a858, false, 'wood');
 if (safeGlow.material instanceof THREE.MeshStandardMaterial) {
   safeGlow.material.emissive.setHex(0xc8a858);
@@ -406,6 +430,7 @@ function applyGraphicsPreset(value: unknown): void {
   composer.multisampling = config.msaaSamples;
   bloom.intensity = config.bloomIntensity;
   nightFog.setQualityScale(config.fogDensityScale);
+  gpuParticles.setQuality(preset, Math.min(devicePixelRatio, config.pixelRatioCap));
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
   graphicsPreset.value = preset;
@@ -1276,6 +1301,9 @@ let clock = 0;
 let interferenceTimer = 0;
 let interferencePulse = 0;
 let dangerLevel = 0;
+const flashlightWorldPos = new THREE.Vector3();
+const flashlightWorldTarget = new THREE.Vector3();
+const flashlightWorldDir = new THREE.Vector3(0, 0, -1);
 const loop = new GameLoop({
   update: (dt) => {
     if (!gameStarted || gamePaused || currentEnding !== null) {
@@ -1470,6 +1498,24 @@ const loop = new GameLoop({
     const lowBatteryCut = !reducedMotion && Math.sin(clock * 3.1) > 0.995 ? 0.38 : 1;
     flashlight.intensity = 42 * lowBatteryCut;
     beamMaterial.opacity = lowBatteryCut < 1 ? 0.012 : 0.035;
+    if (flashlight.visible) {
+      flashlight.getWorldPosition(flashlightWorldPos);
+      flashlightTarget.getWorldPosition(flashlightWorldTarget);
+      flashlightWorldDir.subVectors(flashlightWorldTarget, flashlightWorldPos).normalize();
+    }
+    gpuParticles.update({
+      dt,
+      clock,
+      area: currentArea,
+      playerPosition: player.position,
+      flashlightOn: flashlight.visible,
+      flashlightIntensityFactor: lowBatteryCut,
+      flashlightPosition: flashlightWorldPos,
+      flashlightDirection: flashlightWorldDir,
+      neonFlickering: flicker < 1,
+      generatorOn: slice.gensetOn,
+      reducedMotion,
+    });
     const id = near();
     el('prompt').textContent = !id ? '' : id.id === 'facilityDoor'
       ? inventory.has('facility-key') ? t.facilityDoor : t.facilityDoorLocked
