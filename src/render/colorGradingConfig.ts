@@ -37,7 +37,7 @@ export const DANGER_GRADE_HEX = 0x7d2624;
 export const COLOR_GRADING_PRESETS: Readonly<Record<RenderQualityPreset, ColorGradingConfig>> =
   Object.freeze({
     low: Object.freeze({
-      exposure: 1.44,
+      exposure: 1.36,
       contrast: 1.05,
       saturation: 0.9,
       shadowTintHex: COOL_NIGHT_SHADOW_HEX,
@@ -48,7 +48,7 @@ export const COLOR_GRADING_PRESETS: Readonly<Record<RenderQualityPreset, ColorGr
       maxDangerStrength: 0.11,
     }),
     medium: Object.freeze({
-      exposure: 1.5,
+      exposure: 1.4,
       contrast: 1.07,
       saturation: 0.89,
       shadowTintHex: COOL_NIGHT_SHADOW_HEX,
@@ -59,7 +59,7 @@ export const COLOR_GRADING_PRESETS: Readonly<Record<RenderQualityPreset, ColorGr
       maxDangerStrength: 0.14,
     }),
     high: Object.freeze({
-      exposure: 1.54,
+      exposure: 1.44,
       contrast: 1.08,
       saturation: 0.88,
       shadowTintHex: COOL_NIGHT_SHADOW_HEX,

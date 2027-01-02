@@ -127,6 +127,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070b10);
 const nightFog = new NightHeightFog(scene, 'radio-station', getQualityConfig('medium').fogDensityScale);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 100);
 scene.add(camera);
@@ -388,9 +389,9 @@ const props = {
   answer: box(0.5, 0.8, 0.2, 102, 0.4, 11, 0x49372b, false, 'rust'),
 };
 
-scene.add(new THREE.HemisphereLight(0x95b2cb, 0x2e3940, 0.96));
-scene.add(new THREE.AmbientLight(0x475c6a, 0.4));
-const moonlight = new THREE.DirectionalLight(0x9db8d0, 0.66);
+scene.add(new THREE.HemisphereLight(0x253442, 0x1d2624, 0.92));
+scene.add(new THREE.AmbientLight(0x222f38, 0.28));
+const moonlight = new THREE.DirectionalLight(0x6e8599, 0.48);
 moonlight.position.set(-5, 8, 7);
 moonlight.castShadow = true;
 moonlight.shadow.mapSize.set(512, 512);

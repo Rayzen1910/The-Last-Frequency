@@ -475,7 +475,7 @@ export function buildWorld(scene: THREE.Scene, windSway?: WindSwayController): r
   terrainGeometry.computeVertexNormals();
   const terrain = new THREE.Mesh(
     terrainGeometry,
-    new THREE.MeshStandardMaterial({ color: 0x33392f, roughness: 1, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ color: 0x424a3e, roughness: 1, metalness: 0 }),
   );
   terrain.name = 'world-terrain';
   terrain.receiveShadow = true;
