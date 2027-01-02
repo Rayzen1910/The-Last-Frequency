@@ -472,36 +472,50 @@ export function wrapNormalizedTreePrototype(
   const clone = raw.clone(true);
   clone.position.set(0, 0, 0);
 
+  // Measure unrotated geometry axes before applying yaw so wide, yaw-rotated
+  // trees (e.g. Tree_6) do not inflate their rotated Box3.z past Box3.y and
+  // trigger a spurious extra -90 deg X rotation.
+  const localQuat = clone.quaternion.clone();
+  clone.quaternion.identity();
+  clone.updateMatrixWorld(true);
+  const rawBox = new THREE.Box3().setFromObject(clone);
+  const rawSize = new THREE.Vector3();
+  rawBox.getSize(rawSize);
+  const rawUp = rawSize.z > rawSize.y && rawSize.z > rawSize.x
+    ? new THREE.Vector3(0, 0, 1)
+    : new THREE.Vector3(0, 1, 0);
+
   const orientPivot = new THREE.Group();
   orientPivot.name = `${raw.name || 'tree'}-orient`;
 
   if (parentRotation instanceof THREE.Quaternion) {
     // Full combined orientation (ancestor * child) is carried by orientPivot,
-    // so reset the cloned root quaternion to avoid double-applying local tilt.
-    clone.quaternion.identity();
+    // so keep the cloned root quaternion at identity to avoid double-applying tilt.
     orientPivot.quaternion.copy(parentRotation);
-  } else if (
-    parentRotation
-    && (
-      Math.abs(parentRotation.x) > 1e-4
-      || Math.abs(parentRotation.y) > 1e-4
-      || Math.abs(parentRotation.z) > 1e-4
-    )
-  ) {
-    orientPivot.rotation.copy(parentRotation);
+  } else {
+    clone.quaternion.copy(localQuat);
+    if (
+      parentRotation
+      && (
+        Math.abs(parentRotation.x) > 1e-4
+        || Math.abs(parentRotation.y) > 1e-4
+        || Math.abs(parentRotation.z) > 1e-4
+      )
+    ) {
+      orientPivot.rotation.copy(parentRotation);
+    }
   }
 
   orientPivot.add(clone);
   orientPivot.updateMatrixWorld(true);
 
-  const orientedBox = new THREE.Box3().setFromObject(orientPivot);
-  const orientedSize = new THREE.Vector3();
-  orientedBox.getSize(orientedSize);
-  if (orientedSize.z > orientedSize.y && orientedSize.z > orientedSize.x) {
-    const uprightFix = new THREE.Quaternion().setFromAxisAngle(
-      new THREE.Vector3(1, 0, 0),
-      -Math.PI / 2,
-    );
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  const currentUp = parentRotation instanceof THREE.Quaternion
+    ? rawUp.clone().applyQuaternion(orientPivot.quaternion).normalize()
+    : rawUp.clone().applyQuaternion(localQuat).applyQuaternion(orientPivot.quaternion).normalize();
+
+  if (currentUp.y < 0.99) {
+    const uprightFix = new THREE.Quaternion().setFromUnitVectors(currentUp, worldUp);
     orientPivot.quaternion.premultiply(uprightFix);
     orientPivot.updateMatrixWorld(true);
   }

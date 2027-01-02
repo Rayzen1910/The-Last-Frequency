@@ -136,6 +136,31 @@ describe('WorldAssets', () => {
     expect(box.min.y).toBeCloseTo(0, 4);
   });
 
+  it('keeps wide yaw-rotated Z-up trees (like Tree_6) upright without double-rotating onto their side', () => {
+    const daeScene = new THREE.Group();
+    daeScene.rotation.set(-Math.PI / 2, 0, 0);
+
+    // Wide bushy Z-up geometry whose rotated AABB depth exceeds its height
+    const rawTree = new THREE.Mesh(new THREE.BoxGeometry(5.58, 6.01, 8.09));
+    rawTree.name = 'Tree_6';
+    rawTree.rotation.set(0, 0, 0.615);
+    daeScene.add(rawTree);
+
+    const [proto] = extractTreePrototypes(daeScene);
+    expect(proto).toBeDefined();
+    proto!.updateMatrixWorld(true);
+
+    // Verify local trunk axis (+Z) maps to world up (+Y)
+    const pivot = proto!.children[0]!;
+    const trunkUp = new THREE.Vector3(0, 0, 1).applyQuaternion(pivot.quaternion).normalize();
+    expect(trunkUp.y).toBeCloseTo(1, 4);
+    expect(Math.hypot(trunkUp.x, trunkUp.z)).toBeLessThan(1e-4);
+
+    const box = new THREE.Box3().setFromObject(proto!);
+    expect(box.min.y).toBeCloseTo(0, 4);
+    expect(box.max.y).toBeCloseTo(1, 4);
+  });
+
   it('includes child node local quaternion so extracted trees do not inherit a skewed bounding box', () => {
     const daeScene = new THREE.Group();
     const rawTree = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 8));
