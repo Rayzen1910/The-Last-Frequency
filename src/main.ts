@@ -1,6 +1,16 @@
 import * as THREE from 'three';
-import { BloomEffect, EffectComposer, EffectPass, RenderPass, VignetteEffect } from 'postprocessing';
+import {
+  BloomEffect,
+  EffectComposer,
+  EffectPass,
+  RenderPass,
+  ToneMappingEffect,
+  ToneMappingMode,
+  VignetteEffect,
+} from 'postprocessing';
 import { getQualityConfig, resolveRenderQuality } from './render/quality';
+import { HorrorColorGradingEffect } from './render/HorrorColorGradingEffect';
+import { getColorGradingConfig } from './render/colorGradingConfig';
 import { NightHeightFog } from './render/NightHeightFog';
 import { GpuParticles } from './render/GpuParticles';
 import { VolumetricFlashlightBeam } from './render/VolumetricFlashlightBeam';
@@ -73,6 +83,9 @@ const el = (id: string) => requiredElement<HTMLElement>(`#${id}`);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, getQualityConfig('medium').pixelRatioCap));
 renderer.setSize(innerWidth, innerHeight);
+const initialColorGrade = getColorGradingConfig('medium');
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = initialColorGrade.exposure;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
@@ -83,9 +96,11 @@ const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 10
 scene.add(camera);
 const composer = new EffectComposer(renderer, { multisampling: 0 });
 const bloom = new BloomEffect({ intensity: 0.22, luminanceThreshold: 1.15, mipmapBlur: true, levels: 4 });
+const colorGrading = new HorrorColorGradingEffect('medium');
+const toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
 const vignette = new VignetteEffect({ offset: 0.35, darkness: 0.38 });
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new EffectPass(camera, bloom, vignette));
+composer.addPass(new EffectPass(camera, bloom, colorGrading, toneMapping, vignette));
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -508,6 +523,9 @@ function applyGraphicsPreset(value: unknown): void {
   moonlight.shadow.needsUpdate = true;
   composer.multisampling = config.msaaSamples;
   bloom.intensity = config.bloomIntensity;
+  const gradeConfig = getColorGradingConfig(preset);
+  renderer.toneMappingExposure = gradeConfig.exposure;
+  colorGrading.setConfig(gradeConfig);
   nightFog.setQualityScale(config.fogDensityScale);
   gpuParticles.setQuality(preset, Math.min(devicePixelRatio, config.pixelRatioCap));
   beam.setQuality(preset);
@@ -1567,6 +1585,7 @@ const loop = new GameLoop({
       neon.intensity = 1;
     }
     const visualDanger = Math.min(1, dangerLevel * Number(horrorIntensity.dataset.visualScale ?? '1'));
+    colorGrading.setDanger(visualDanger);
     listenerModel.setDanger(visualDanger);
     nightFog.update({
       dt,
