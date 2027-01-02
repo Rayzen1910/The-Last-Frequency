@@ -1,40 +1,42 @@
-# THE LAST FREQUENCY — Canonical Story Bible
+# THE LAST FREQUENCY — Canonical Story Bible (v2)
 
 **Setting:** Desa Wanasetra, Indonesia — **14 October 2009, 23:14 WIB**
-**Protagonist:** **Arga Pratama** (24), oldest sibling traveling with his family when their car stalls on a foggy forest road.
+**Protagonist:** **Arga Pratama** (24), eldest son traveling with his family when their car stalls on a foggy forest road.
 
 ---
 
-## Prologue — The Stalled Car (2009-10-14 23:14)
-At 23:14, the Pratama family car stalls on the fog-bound road bordering Desa Wanasetra. Arga Pratama (24), the oldest sibling, steps out into the rain and fog to find a GSM signal so he can call for help. His phone crackles with unnatural GSM interference (`tut-tut-tut`) before dying completely. Drawn toward a faint human cry for help—*The Listener* mimicking a stranded voice—Arga stumbles into Desa Wanasetra toward the dimly lit radio station. At the doorway, The Listener surges out of the dark; the jumpscare knocks Arga unconscious. He awakens inside the station's safe room.
+## Prologue — The Argument & The Tree (2009-10-14 23:14)
+At 23:14, the Pratama family's old MPV overheats and stalls on the fog-bound logging road outside Desa Wanasetra. Inside the cabin, tempers snap: his father blames Arga for ignoring the warning light and taking the mountain shortcut. Stung and defensive, Arga grabs his flashlight, slams the door, and mutters that he'll walk ahead to find signal instead of sitting there waiting for a tow that isn't coming.
+
+A hundred meters down the wet asphalt, his GSM phone bursts with rapid static (`tut-tut-tut`) and dies completely. Through the treeline, a faint voice cries for help—too steady, too close to the trunk of a massive roadside tree. Arga slows and turns toward it. Out from behind the bark lunges **The Listener** (known to old Wanasetra locals as *"Suara Belakang"* or *"Yang di Balik Pohon"*). It slams him down and drags him low across the dirt into the dark doorway of a weathered house. He blinks awake on the cold floor inside, carrying nothing but guilt over the slammed car door.
 
 ---
 
-## Chapter 1 — The Radio Station
-Arga searches the silent control room and finds the **2003 technician warning** alongside the workbench frequency note: **97.3 MHz**. To broadcast a distress signal, he must restore power at the backup generator using the **2-3-1** breaker sequence. Starting the generator wakes **The Listener**, whose acoustic perception locks onto loud human sounds and heavy machinery while ignoring its own `"listener_mimic"` calls.
+## Chapter 1 — Pos Pemancar Perintis (1998–2003)
+Arga wakes in the dim control room of **Pos Pemancar Perintis**, an abandoned rural relay post that operated from **1998 to 2003**. Instead of neat warnings, he finds a **messy 2003 shift handover log** scratched in ballpoint beside the workbench frequency note: **97.3 MHz**. To get a call out, he has to bring the backup generator online using the **2-3-1** breaker sequence. The roar wakes **The Listener**, whose perception locks onto heavy machinery and running footsteps while ignoring its own `"listener_mimic"` calls.
 
 ---
 
 ## Chapter 2 — Desa Wanasetra & Rumah 07
-Needing a ceramic fuse and decoding gear, Arga steps into the abandoned village. Inside **Rumah 07**, he recovers the **Project ECHO 2003 cassettes** and the **Rumah 07 Project ECHO diary**. The logs reveal that in 2003, researchers used the village radio tower to map human memory and grief onto carrier frequencies—until the signal began remembering voices that didn't belong to the living.
+Missing a ceramic fuse and decoding gear, Arga crosses into the empty village. Inside **Rumah 07**, he recovers a **marker-labeled cassette** (`"TES 97.3 — JGN PUTAR"`, dated 2003) and an **unsent SMS draft** recovered from an old keypad handset beside the table. The fragments show that Pos Pemancar Perintis ran unauthorized night-shift relay tests on 97.3 MHz until the tape deck started recording voices no operator spoke.
 
 ---
 
 ## Chapter 3 — The Forbidden Forest
-Following the power cable and trail markers past the village well, Arga enters the **Forbidden Forest**. The trees carry distorted mimic calls echoing his family's voices. The **Forest mimic log** warns never to follow cries from the treeline. Prolonged exposure drains Arga's **Mental Stability** (Calm 70–100, Shaken 35–69, Critical 0–34), intensifying visual static, chromatic aberration, and auditory hallucinations.
+Following the sagging power cable past the village well, Arga re-enters the forest where he was dragged. From behind the trunks, *"Yang di Balik Pohon"* repeats clipped syllables that sound uncomfortably like his own family. A water-stained **2003 field clipboard** documents a lineman refusing night climbs because of *"Suara Belakang"* calling his crew off the pole. Exposure drains Arga's **Mental Stability** (Calm 70–100, Shaken 35–69, Critical 0–34), thickening visual static, chromatic aberration, and phantom whispers.
 
 ---
 
-## Chapter 4 — The Underground Facility
-With the facility key recovered from the village, Arga breaches the **Underground ECHO Facility**. Using the tangled cassette at the archive terminal, he uncovers the **Underground Facility confession**: Project ECHO wasn't an accident. The final operator begged management to sever the 97.3 MHz transmitter before sealing the bunker, realizing The Listener was not a creature hunting people—it was an echo learning how to wear their voices.
+## Chapter 4 — The Lower Relay Vault
+With the service key from the village, Arga opens the concrete basement beneath the old post (**Pos Pemancar Perintis — Sub-Ruang**). Playing the tangled cassette on the archive deck reveals the **final shift log confession**: there was no secret lab experiment, just an underfunded 1998–2003 relay crew that kept splicing dead carriers onto 97.3 MHz until something in the woods learned how to answer back.
 
 ---
 
 ## Chapter 5 — The Last Frequency
-At the final console, Arga faces three choices determined by his exploration and state of mind:
-1. **Escape** — Cut the broadcast and slip out of Desa Wanasetra alive, leaving the village sealed in silence.
-2. **The Truth** — Broadcast the complete Project ECHO archive on 97.3 MHz (unlocked when ECHO lore notes are collected).
-3. **The Listener** — Answer the voice at the final console—or collapse there at critical **Mental Stability**—becoming the next voice carried by the frequency.
+At the final console, Arga faces three choices shaped by his notes and state of mind:
+1. **Escape** — Cut the relay and slip out of Desa Wanasetra alive, hoping to make it back to the car.
+2. **The Truth** — Broadcast the full 1998–2003 Pos Pemancar Perintis tapes on 97.3 MHz (unlocked when the lore artifacts are collected).
+3. **The Listener** — Answer the voice on the dead carrier—or collapse there at critical **Mental Stability**—becoming the next voice heard behind the trees.
 
 ---
 
@@ -42,6 +44,6 @@ At the final console, Arga faces three choices determined by his exploration and
 
 | Ending | Condition | Outcome |
 | :--- | :--- | :--- |
-| **Escape** | Choose `escape` at the console (default win path) | Arga escapes Wanasetra alive; the village remains silent and the cover-up endures. |
-| **The Truth** | Choose `truth` with Project ECHO lore notes collected | Arga broadcasts the full Project ECHO archive on 97.3 MHz. No one can deny it now. |
-| **The Listener** | Choose `answer` or collapse at low Mental Stability at the final console | Arga answers the call. On the next broadcast, the voice on 97.3 MHz sounds just like him. |
+| **Escape** | Choose `escape` at the console (default win path) | Arga escapes Wanasetra alive; the village goes back to silence and the cover-up holds. |
+| **The Truth** | Choose `truth` with Pos Pemancar Perintis lore notes collected | Arga broadcasts the full 1998–2003 archive on 97.3 MHz. No one can bury it now. |
+| **The Listener** | Choose `answer` or collapse at low Mental Stability at the final console | Arga answers the call. On the next broadcast, *"Suara Belakang"* sounds just like him. |

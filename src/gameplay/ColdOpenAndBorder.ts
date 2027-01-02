@@ -5,7 +5,7 @@ export type ColdOpenPhase =
   | 'approach'
   | 'walkIn'
   | 'jumpscare'
-  | 'faint'
+  | 'drag'
   | 'wakeup'
   | 'done';
 
@@ -123,8 +123,12 @@ const FOREST_WALK_DURATION = 12.6; // Completes intro_protagonist_id.wav smoothl
 const APPROACH_DURATION = 4.6; // Begins muffled cry_for_help_id.wav (8.91 s)
 const WALK_IN_DURATION = 4.8; // Lets cry_for_help_id.wav finish before jumpscare
 const JUMPSCARE_DURATION = 0.68; // 0.5-0.8 s target
-const FAINT_DURATION = 1.35;
+const DRAG_DURATION = 4.1; // Low ground drag sway toward dark doorway threshold
 const WAKEUP_DURATION = 15.6; // Matches wakeup_id.wav (15.41 s)
+
+// Diorama-local choreography anchors matching IntroDiorama.ts
+const LURE_TREE_LOCAL: Vec3 = { x: 1.65, y: 0, z: -30.5 };
+const HOUSE_DOOR_LOCAL: Vec3 = { x: -5.8, y: 0, z: -25.4 };
 
 /**
  * Lightweight scripted cold-open sequence controller (engine-agnostic).
@@ -196,11 +200,11 @@ export class ColdOpenSequence {
     }
 
     if (this.phase === 'jumpscare' && this.phaseTime >= JUMPSCARE_DURATION) {
-      this.advancePhase('faint');
+      this.advancePhase('drag');
       return;
     }
 
-    if (this.phase === 'faint' && this.phaseTime >= FAINT_DURATION) {
+    if (this.phase === 'drag' && this.phaseTime >= DRAG_DURATION) {
       this.advancePhase('wakeup');
       return;
     }
@@ -215,9 +219,6 @@ export class ColdOpenSequence {
       storyLines,
       cryHelpLine,
       wakeThought,
-      walkStart,
-      walkMid,
-      walkEnd,
       wakeSpawn,
       wakeYaw,
     } = this.callbacks;
@@ -228,16 +229,6 @@ export class ColdOpenSequence {
       y: wakeSpawn.y + 1.55,
       z: wakeSpawn.z + wakeDirZ * 4,
     };
-
-    const fwdXRaw = walkEnd.x - walkStart.x;
-    const fwdZRaw = walkEnd.z - walkStart.z;
-    const fwdLen = Math.hypot(fwdXRaw, fwdZRaw) || 1;
-    const fwdX = fwdXRaw / fwdLen;
-    const fwdZ = fwdZRaw / fwdLen;
-    const monsterFacing: Vec3 = { x: -fwdX, y: 0, z: -fwdZ };
-    // Right vector perpendicular to forward path for subtle look-around & sway.
-    const rightX = -fwdZ;
-    const rightZ = fwdX;
 
     const origin: Vec3 = this.callbacks.dioramaOrigin ?? { x: -300, y: 0, z: 0 };
 
@@ -272,24 +263,22 @@ export class ColdOpenSequence {
     if (this.phase === 'forestWalk') {
       const u = clamp01(this.phaseTime / FOREST_WALK_DURATION);
       const walkT = smoothstep(u);
-      const posZ = origin.z + lerp(-7.8, -23.5, walkT);
+      const posZ = origin.z + lerp(-7.8, -22.5, walkT);
       const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 4.9) * 0.045;
       const sway = reducedMotion ? 0 : Math.sin(this.phaseTime * 2.45) * 0.08;
-      const lookPan = reducedMotion ? 0 : Math.sin(this.phaseTime * 1.15) * 0.85;
-      const subVisible = u > 0.06 && u < 0.9 && storyLines.length > 1;
-      // Soft dip to black right before cutting to Desa Wanasetra station exterior.
-      const fadeOut = u > 0.86 ? clamp01((u - 0.86) / 0.14) : 0;
+      const lookPan = reducedMotion ? 0 : Math.sin(this.phaseTime * 1.15) * 0.72;
+      const subVisible = u > 0.06 && u < 0.92 && storyLines.length > 1;
       return {
         phase: 'forestWalk',
         active: true,
         cameraPos: { x: origin.x + 0.15 + sway, y: origin.y + 1.6 + bob, z: posZ },
         lookAt: {
-          x: origin.x + lookPan,
+          x: origin.x + lookPan + walkT * 0.55,
           y: origin.y + 1.48 + bob * 0.4,
-          z: posZ - 11.5,
+          z: posZ - 11.0,
         },
         roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 2.45) * 0.014,
-        eyelidClose: fadeOut,
+        eyelidClose: 0,
         letterbox: 1,
         flash: 0,
         subtitleText: storyLines[1] ?? '',
@@ -301,61 +290,66 @@ export class ColdOpenSequence {
       };
     }
 
+    const lureX = origin.x + LURE_TREE_LOCAL.x;
+    const lureZ = origin.z + LURE_TREE_LOCAL.z;
+    const doorX = origin.x + HOUSE_DOOR_LOCAL.x;
+    const doorZ = origin.z + HOUSE_DOOR_LOCAL.z;
+    const approachStart: Vec3 = { x: origin.x + 0.15, y: 1.6, z: origin.z - 22.5 };
+    const approachEnd: Vec3 = { x: origin.x + 0.35, y: 1.58, z: origin.z - 26.2 };
+    const creepEnd: Vec3 = { x: origin.x + 0.95, y: 1.56, z: origin.z - 28.0 };
+
     if (this.phase === 'approach') {
       const u = clamp01(this.phaseTime / APPROACH_DURATION);
       const t = smoothstep(u);
-      const posX = lerp(walkStart.x, walkMid.x, t);
-      const posZ = lerp(walkStart.z, walkMid.z, t);
-      const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 4.4) * 0.04;
-      const sway = reducedMotion ? 0 : Math.sin(this.phaseTime * 2.2) * 0.05;
-      const eyeY = lerp(walkStart.y, walkMid.y, t) + bob;
+      const posX = lerp(approachStart.x, approachEnd.x, t);
+      const posZ = lerp(approachStart.z, approachEnd.z, t);
+      const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 4.0) * 0.036 * (1 - t * 0.35);
+      const sway = reducedMotion ? 0 : Math.sin(this.phaseTime * 2.0) * 0.045;
+      const eyeY = lerp(approachStart.y, approachEnd.y, t) + bob;
       const arriveLine = storyLines[2] ?? storyLines[storyLines.length - 1] ?? '';
-      const subtitleVisible = u > 0.08 && u < 0.9 && arriveLine.length > 0;
+      const subtitleVisible = u > 0.08 && u < 0.92 && arriveLine.length > 0;
+      const treeLookX = lerp(origin.x + 0.7, lureX, smoothstep(u));
+      const treeLookZ = lerp(origin.z - 33.5, lureZ, smoothstep(u));
 
       return {
         phase: 'approach',
         active: true,
-        cameraPos: { x: posX + rightX * sway, y: eyeY, z: posZ + rightZ * sway },
-        lookAt: {
-          x: walkEnd.x + fwdX * 3.5 + rightX * sway * 1.3,
-          y: 1.56 + bob * 0.45,
-          z: walkEnd.z + fwdZ * 3.5 + rightZ * sway * 1.3,
-        },
-        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 1.8) * 0.014,
-        eyelidClose: clamp01(1 - u / 0.18),
+        cameraPos: { x: posX + sway, y: eyeY, z: posZ },
+        lookAt: { x: treeLookX, y: origin.y + 1.55 + bob * 0.35, z: treeLookZ },
+        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 1.6) * 0.012,
+        eyelidClose: 0,
         letterbox: 1,
         flash: 0,
         subtitleText: arriveLine,
         subtitleVisible,
         subtitleItalic: false,
         showMonster: false,
-        monsterPos: { x: walkEnd.x + fwdX * 1.9, y: 0, z: walkEnd.z + fwdZ * 1.9 },
-        monsterFacing,
+        monsterPos: { x: lureX + 0.9, y: 0, z: lureZ - 0.6 },
+        monsterFacing: { x: -0.45, y: 0, z: 0.9 },
       };
     }
 
     if (this.phase === 'walkIn') {
       const u = clamp01(this.phaseTime / WALK_IN_DURATION);
-      // Pause briefly near the doorway as the muffled cry plays, then glide inside.
-      const moveT = smoothstep(clamp01((u - 0.18) / 0.82));
-      const posX = lerp(walkMid.x, walkEnd.x, moveT);
-      const posZ = lerp(walkMid.z, walkEnd.z, moveT);
-      const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 4.8) * 0.032 * (0.3 + moveT * 0.7);
-      // Subtle anxious glance around the dim interior once inside.
-      const lookPan = reducedMotion ? 0 : Math.sin(clamp01((u - 0.45) / 0.55) * Math.PI * 1.6) * 0.85;
-      const eyeY = lerp(walkMid.y, walkEnd.y, moveT) + bob;
-      const cryVisible = this.phaseTime > 0.15 && this.phaseTime < WALK_IN_DURATION - 0.35;
+      const moveT = smoothstep(clamp01((u - 0.16) / 0.84));
+      const posX = lerp(approachEnd.x, creepEnd.x, moveT);
+      const posZ = lerp(approachEnd.z, creepEnd.z, moveT);
+      const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 3.8) * 0.028 * (0.25 + moveT * 0.75);
+      const eyeY = lerp(approachEnd.y, creepEnd.y, moveT) + bob;
+      // Gently turn toward the shadow edge behind the big lure tree.
+      const glance = reducedMotion ? 0 : Math.sin(u * Math.PI) * 0.38;
+      const cryVisible = this.phaseTime > 0.15 && this.phaseTime < WALK_IN_DURATION - 0.3;
 
       return {
         phase: 'walkIn',
         active: true,
         cameraPos: { x: posX, y: eyeY, z: posZ },
         lookAt: {
-          x: walkEnd.x + fwdX * 4.0 + rightX * lookPan,
-          y: 1.52 + bob * 0.4,
-          z: walkEnd.z + fwdZ * 4.0 + rightZ * lookPan,
+          x: lureX + 0.35 + glance,
+          y: origin.y + 1.52 + bob * 0.35,
+          z: lureZ + 0.25,
         },
-        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 2.1) * 0.015,
+        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 1.8) * 0.014,
         eyelidClose: 0,
         letterbox: 1,
         flash: 0,
@@ -363,26 +357,34 @@ export class ColdOpenSequence {
         subtitleVisible: cryVisible,
         subtitleItalic: true,
         showMonster: false,
-        monsterPos: { x: walkEnd.x + fwdX * 1.9, y: 0, z: walkEnd.z + fwdZ * 1.9 },
-        monsterFacing,
+        monsterPos: { x: lureX + 0.9, y: 0, z: lureZ - 0.6 },
+        monsterFacing: { x: -0.45, y: 0, z: 0.9 },
       };
     }
 
     if (this.phase === 'jumpscare') {
       const u = clamp01(this.phaseTime / JUMPSCARE_DURATION);
-      const shakeAmp = reducedMotion ? 0.01 : (1 - u * 0.4) * 0.11;
-      const shakeX = Math.sin(this.phaseTime * 72) * shakeAmp;
-      const shakeY = Math.cos(this.phaseTime * 89) * shakeAmp * 0.8;
-      const lungeDist = lerp(1.95, 1.15, smoothstep(u));
-      const monsterPos: Vec3 = { x: walkEnd.x + fwdX * lungeDist, y: 0, z: walkEnd.z + fwdZ * lungeDist };
-      const flashPeak = reducedMotion ? 0.22 : 0.65;
-      const flash = u < 0.18 ? lerp(flashPeak, 0, u / 0.18) : u > 0.42 && u < 0.56 ? flashPeak * 0.35 : 0;
+      const shakeAmp = reducedMotion ? 0.012 : (1 - u * 0.35) * 0.115;
+      const shakeX = Math.sin(this.phaseTime * 74) * shakeAmp;
+      const shakeY = Math.cos(this.phaseTime * 91) * shakeAmp * 0.8;
+      const lungeT = smoothstep(u);
+      const monsterPos: Vec3 = {
+        x: lerp(lureX + 0.88, origin.x + 1.18, lungeT),
+        y: 0,
+        z: lerp(lureZ - 0.55, origin.z - 29.05, lungeT),
+      };
+      const faceDx = creepEnd.x - monsterPos.x;
+      const faceDz = creepEnd.z - monsterPos.z;
+      const faceLen = Math.hypot(faceDx, faceDz) || 1;
+      const lungeFacing: Vec3 = { x: faceDx / faceLen, y: 0, z: faceDz / faceLen };
+      const flashPeak = reducedMotion ? 0.22 : 0.68;
+      const flash = u < 0.18 ? lerp(flashPeak, 0, u / 0.18) : u > 0.42 && u < 0.58 ? flashPeak * 0.38 : 0;
       return {
         phase: 'jumpscare',
         active: true,
-        cameraPos: { x: walkEnd.x + shakeX * 0.4, y: walkEnd.y + shakeY, z: walkEnd.z + shakeX },
-        lookAt: { x: monsterPos.x, y: 1.72 + shakeY * 0.7, z: monsterPos.z },
-        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 54) * 0.075,
+        cameraPos: { x: creepEnd.x + shakeX * 0.45, y: creepEnd.y + shakeY, z: creepEnd.z + shakeX },
+        lookAt: { x: monsterPos.x, y: origin.y + 1.72 + shakeY * 0.7, z: monsterPos.z },
+        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 56) * 0.08,
         eyelidClose: 0,
         letterbox: 1,
         flash,
@@ -391,30 +393,40 @@ export class ColdOpenSequence {
         subtitleItalic: false,
         showMonster: true,
         monsterPos,
-        monsterFacing,
+        monsterFacing: lungeFacing,
       };
     }
 
-    if (this.phase === 'faint') {
-      const u = clamp01(this.phaseTime / FAINT_DURATION);
-      const e = smoothstep(u);
-      const fallY = lerp(walkEnd.y, 0.26, e);
-      const monsterPos: Vec3 = { x: walkEnd.x + fwdX * 1.15, y: 0, z: walkEnd.z + fwdZ * 1.15 };
+    if (this.phase === 'drag') {
+      const u = clamp01(this.phaseTime / DRAG_DURATION);
+      const dropT = smoothstep(clamp01(u / 0.16));
+      const dragT = smoothstep(clamp01((u - 0.12) / 0.88));
+      // Subtle rhythmic pull-and-settle cadence along the dirt toward the doorway.
+      const tug = reducedMotion ? 0 : Math.sin(this.phaseTime * 5.2) * 0.14;
+      const sway = reducedMotion ? 0 : Math.sin(this.phaseTime * 2.6) * 0.18;
+      const camX = lerp(creepEnd.x, doorX + 0.45, dragT) + sway * 0.35;
+      const camZ = lerp(creepEnd.z, doorZ + 0.3, dragT) + tug * 0.15;
+      const lowY = origin.y + lerp(creepEnd.y, 0.36, dropT) + (reducedMotion ? 0 : Math.abs(Math.sin(this.phaseTime * 5.2)) * 0.055);
+      const lookX = lerp(origin.x + 1.18, doorX - 0.25, smoothstep(clamp01(u / 0.32)));
+      const lookZ = lerp(origin.z - 29.05, doorZ, smoothstep(clamp01(u / 0.32)));
+      const lookY = origin.y + lerp(1.3, 0.92, dropT) + (reducedMotion ? 0 : Math.sin(this.phaseTime * 3.1) * 0.08);
+      const fadeBlack = u > 0.68 ? clamp01((u - 0.68) / 0.32) : 0;
+      const monsterStart: Vec3 = { x: origin.x + 1.18, y: 0, z: origin.z - 29.05 };
       return {
-        phase: 'faint',
+        phase: 'drag',
         active: true,
-        cameraPos: { x: walkEnd.x + e * 0.25, y: fallY, z: walkEnd.z + e * 0.18 },
-        lookAt: { x: monsterPos.x, y: lerp(1.6, 0.75, e), z: monsterPos.z + e * 0.4 },
-        roll: reducedMotion ? e * 0.12 : e * 0.58,
-        eyelidClose: clamp01(u * 1.35),
+        cameraPos: { x: camX, y: lowY, z: camZ },
+        lookAt: { x: lookX, y: lookY, z: lookZ },
+        roll: reducedMotion ? 0.08 : 0.14 * dropT + Math.sin(this.phaseTime * 2.9) * 0.11,
+        eyelidClose: fadeBlack,
         letterbox: 1,
         flash: 0,
         subtitleText: '',
         subtitleVisible: false,
         subtitleItalic: false,
-        showMonster: u < 0.65,
-        monsterPos,
-        monsterFacing,
+        showMonster: u < 0.22,
+        monsterPos: monsterStart,
+        monsterFacing: { x: -0.2, y: 0, z: 0.98 },
       };
     }
 

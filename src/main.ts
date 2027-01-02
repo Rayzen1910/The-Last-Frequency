@@ -1083,16 +1083,19 @@ const coldOpen = new ColdOpenSequence({
       audio.playRadioStatic(0.24, 1.0);
       audio.playTone(940, 'radio', 0.08, 0.032);
     } else if (phase === 'approach') {
-      introDiorama?.setVisible(false);
       introSkip.hidden = false;
       introStaticTimer = 0.6;
       audio.playRadioStatic(0.22, 1.0);
-      introVoice.play('cry');
+      introVoice.play('cry', { pan: 0.35 });
     } else if (phase === 'walkIn') {
       introSkip.hidden = false;
       introStaticTimer = 0.45;
       audio.playRadioStatic(0.45, 0.9);
-      audio.playTone(290, 'creature', 0.45, 0.045, { x: introWalkEnd.x, y: 1.4, z: introWalkEnd.z });
+      audio.playTone(290, 'creature', 0.45, 0.04, {
+        x: INTRO_DIORAMA_ORIGIN.x + 1.65,
+        y: 1.4,
+        z: INTRO_DIORAMA_ORIGIN.z - 30.5,
+      });
     } else if (phase === 'jumpscare') {
       introVoice.stopClip('cry');
       introCaption.style.opacity = '0';
@@ -1102,11 +1105,14 @@ const coldOpen = new ColdOpenSequence({
       audio.playTone(110, 'creature', 0.65, 0.14);
       audio.playTone(620, 'creature', 0.45, 0.08);
       audio.playRadioStatic(0.95, 0.55);
-    } else if (phase === 'faint') {
-      // Muffled heartbeat + low ringing fade.
+    } else if (phase === 'drag') {
+      introStaticTimer = 0.18;
+      // Initial impact thud + muffled low ringing before dirt-drag scrapes.
       audio.playTone(58, 'player', 0.32, 0.11);
-      audio.playTone(1320, 'player', 1.1, 0.025);
+      audio.playTone(1320, 'player', 1.1, 0.022);
+      introVoice.playDragScrape(0.48, 0.09);
     } else if (phase === 'wakeup') {
+      introDiorama?.setVisible(false);
       audio.playTone(54, 'player', 0.28, 0.07);
       introVoice.play('wakeup');
     }
@@ -1981,8 +1987,16 @@ const loop = new GameLoop({
         if (introStaticTimer <= 0) {
           introStaticTimer = 1.05;
           audio.playRadioStatic(0.28, 0.55);
-          // Subtle GSM interference pulse near the doorway.
+          // Subtle GSM interference pulse near the lure tree.
           audio.playTone(940, 'radio', 0.06, 0.022);
+        }
+      } else if (coldOpen.currentPhase === 'drag') {
+        introStaticTimer -= dt;
+        if (introStaticTimer <= 0) {
+          introStaticTimer = 0.68;
+          // Rhythmic dirt-scrape + muffled heavy breath pulse while dragged.
+          introVoice.playDragScrape(0.42, 0.085);
+          audio.playTone(62, 'player', 0.22, 0.065);
         }
       }
       return;

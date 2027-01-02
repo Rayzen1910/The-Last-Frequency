@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { ColdOpenPhase, Vec3 } from '../gameplay/ColdOpenAndBorder';
 
 export const INTRO_DIORAMA_ORIGIN = Object.freeze({ x: -300, y: 0, z: 0 });
+export const INTRO_LURE_TREE_LOCAL = Object.freeze({ x: 1.65, y: 0, z: -30.5 });
+export const INTRO_HOUSE_DOOR_LOCAL = Object.freeze({ x: -5.8, y: 0, z: -25.4 });
 
 interface SmokeParticle {
   x: number;
@@ -121,6 +123,12 @@ export class IntroDiorama {
     // Roadside dark trees
     this.buildTrees();
 
+    // Prominent dark lure tree where the cry for help comes from
+    this.buildLureTree();
+
+    // Weathered doorway threshold where the player is dragged
+    this.buildHouseDoorway();
+
     // Stalled 2009 family MPV car
     this.buildCar();
 
@@ -218,8 +226,12 @@ export class IntroDiorama {
         const tree = new THREE.Group();
         const x = side * (4.3 + rng() * 3.8);
         const zJitter = (rng() - 0.5) * 1.4;
+        const tz = z + zJitter;
+        // Keep the drag corridor to the doorway and the lure tree clear.
+        if (side === -1 && tz < -20.5 && tz > -30.5) continue;
+        if (side === 1 && tz < -27.5 && tz > -33.5 && Math.abs(x - INTRO_LURE_TREE_LOCAL.x) < 3.6) continue;
         const scale = 0.85 + rng() * 0.65;
-        tree.position.set(x, 0, z + zJitter);
+        tree.position.set(x, 0, tz);
         tree.scale.setScalar(scale);
 
         const trunk = new THREE.Mesh(trunkGeo, trunkMat);
@@ -239,6 +251,128 @@ export class IntroDiorama {
         this.group.add(tree);
       }
     }
+  }
+
+  private buildLureTree(): void {
+    const lure = new THREE.Group();
+    lure.name = 'IntroLureTree';
+    lure.position.set(INTRO_LURE_TREE_LOCAL.x, 0, INTRO_LURE_TREE_LOCAL.z);
+
+    const barkMat = this.trackMat(new THREE.MeshStandardMaterial({
+      color: 0x1a1512,
+      roughness: 0.96,
+    }));
+    const canopyMat = this.trackMat(new THREE.MeshStandardMaterial({
+      color: 0x0b1410,
+      roughness: 0.95,
+    }));
+
+    // Thick gnarled trunk anchored slightly below ground
+    const trunkGeo = this.trackGeo(new THREE.CylinderGeometry(0.56, 0.82, 7.6, 9));
+    const trunk = new THREE.Mesh(trunkGeo, barkMat);
+    trunk.position.y = 3.55;
+    lure.add(trunk);
+
+    // Flared root buttresses
+    const rootGeo = this.trackGeo(new THREE.ConeGeometry(0.45, 1.8, 6));
+    for (let i = 0; i < 4; i += 1) {
+      const angle = (i / 4) * Math.PI * 2 + 0.35;
+      const root = new THREE.Mesh(rootGeo, barkMat);
+      root.position.set(Math.cos(angle) * 0.62, 0.45, Math.sin(angle) * 0.62);
+      root.rotation.z = Math.cos(angle) * -0.48;
+      root.rotation.x = Math.sin(angle) * 0.48;
+      lure.add(root);
+    }
+
+    // Wide dark overhanging canopy
+    const lowCanopyGeo = this.trackGeo(new THREE.ConeGeometry(3.4, 5.4, 8));
+    const lowCanopy = new THREE.Mesh(lowCanopyGeo, canopyMat);
+    lowCanopy.position.y = 6.9;
+    lure.add(lowCanopy);
+
+    const topCanopyGeo = this.trackGeo(new THREE.ConeGeometry(2.3, 4.2, 8));
+    const topCanopy = new THREE.Mesh(topCanopyGeo, canopyMat);
+    topCanopy.position.y = 9.5;
+    lure.add(topCanopy);
+
+    // Subtle cool moonlight rim behind the trunk so the silhouette reads clearly
+    const rim = new THREE.PointLight(0x4a6380, 18, 16, 1.6);
+    rim.position.set(0.8, 2.8, -1.8);
+    lure.add(rim);
+
+    this.group.add(lure);
+  }
+
+  private buildHouseDoorway(): void {
+    const house = new THREE.Group();
+    house.name = 'IntroHouseThreshold';
+    house.position.set(INTRO_HOUSE_DOOR_LOCAL.x, 0, INTRO_HOUSE_DOOR_LOCAL.z);
+    // Rotate so local +Z doorway faces roughly toward the lure tree / drag path.
+    house.rotation.y = Math.atan2(
+      INTRO_LURE_TREE_LOCAL.x - INTRO_HOUSE_DOOR_LOCAL.x,
+      INTRO_LURE_TREE_LOCAL.z - INTRO_HOUSE_DOOR_LOCAL.z,
+    );
+
+    const wallMat = this.trackMat(new THREE.MeshStandardMaterial({
+      color: 0x201c18,
+      roughness: 0.94,
+    }));
+    const trimMat = this.trackMat(new THREE.MeshStandardMaterial({
+      color: 0x120f0d,
+      roughness: 0.92,
+    }));
+    const voidMat = this.trackMat(new THREE.MeshBasicMaterial({
+      color: 0x020304,
+    }));
+
+    // Side facade walls framing an open doorway
+    const sideWallGeo = this.trackGeo(new THREE.BoxGeometry(2.8, 3.6, 0.35));
+    const leftWall = new THREE.Mesh(sideWallGeo, wallMat);
+    leftWall.position.set(-2.05, 1.8, 0);
+    house.add(leftWall);
+
+    const rightWall = new THREE.Mesh(sideWallGeo, wallMat);
+    rightWall.position.set(2.05, 1.8, 0);
+    house.add(rightWall);
+
+    const lintelGeo = this.trackGeo(new THREE.BoxGeometry(6.9, 1.25, 0.38));
+    const lintel = new THREE.Mesh(lintelGeo, wallMat);
+    lintel.position.set(0, 3.05, 0);
+    house.add(lintel);
+
+    // Timber doorframe & weathered porch roof
+    const postGeo = this.trackGeo(new THREE.BoxGeometry(0.16, 2.45, 0.44));
+    const leftPost = new THREE.Mesh(postGeo, trimMat);
+    leftPost.position.set(-0.68, 1.22, 0.03);
+    house.add(leftPost);
+
+    const rightPost = new THREE.Mesh(postGeo, trimMat);
+    rightPost.position.set(0.68, 1.22, 0.03);
+    house.add(rightPost);
+
+    const roofGeo = this.trackGeo(new THREE.BoxGeometry(7.2, 0.22, 1.9));
+    const roof = new THREE.Mesh(roofGeo, trimMat);
+    roof.position.set(0, 3.62, 0.55);
+    roof.rotation.x = 0.14;
+    house.add(roof);
+
+    // Pitch-dark doorway interior & threshold step
+    const voidGeo = this.trackGeo(new THREE.PlaneGeometry(1.38, 2.45));
+    const darkVoid = new THREE.Mesh(voidGeo, voidMat);
+    darkVoid.position.set(0, 1.22, -0.14);
+    house.add(darkVoid);
+
+    const stepGeo = this.trackGeo(new THREE.BoxGeometry(2.1, 0.14, 0.85));
+    const step = new THREE.Mesh(stepGeo, trimMat);
+    step.position.set(0, 0.05, 0.36);
+    house.add(step);
+
+    // Faint dying tungsten spill above the doorframe to silhouette the threshold
+    const porchLight = new THREE.PointLight(0x8c7048, 8.5, 9.5, 1.8);
+    porchLight.position.set(0, 2.65, 0.85);
+    house.add(porchLight);
+
+    this.group.add(house);
   }
 
   private buildCar(): void {
@@ -441,7 +575,13 @@ export class IntroDiorama {
     reducedMotion: boolean,
   ): void {
     if (this.disposed) return;
-    const activeInDiorama = phase === 'car' || phase === 'forestWalk';
+    const activeInDiorama =
+      phase === 'car' ||
+      phase === 'forestWalk' ||
+      phase === 'approach' ||
+      phase === 'walkIn' ||
+      phase === 'jumpscare' ||
+      phase === 'drag';
     this.group.visible = activeInDiorama;
     if (!activeInDiorama) return;
 
@@ -487,11 +627,17 @@ export class IntroDiorama {
       posAttr.needsUpdate = true;
     }
 
-    // Handheld flashlight beam follows camera during Shot 2 (walking away into fog)
-    const showWalkBeam = phase === 'forestWalk';
+    // Handheld flashlight beam follows camera while walking to the lure tree (off when dragged)
+    const showWalkBeam =
+      phase === 'forestWalk' ||
+      phase === 'approach' ||
+      phase === 'walkIn' ||
+      phase === 'jumpscare';
     this.walkFlashlight.visible = showWalkBeam;
     this.walkBeamCone.visible = showWalkBeam;
     if (showWalkBeam) {
+      const jitter = phase === 'jumpscare' && !reducedMotion ? 1.85 : 1.0;
+      this.walkFlashlight.intensity = 88 * jitter;
       const lx = cameraPos.x - this.origin.x + 0.18;
       const ly = cameraPos.y - this.origin.y - 0.18;
       const lz = cameraPos.z - this.origin.z - 0.12;

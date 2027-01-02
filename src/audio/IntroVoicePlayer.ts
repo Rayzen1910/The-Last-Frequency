@@ -30,6 +30,11 @@ const INTRO_VOICE_CLIPS: Readonly<Record<IntroVoiceClipId, IntroVoiceClipSpec>> 
   },
 };
 
+export interface IntroVoicePlayOptions {
+  /** Stereo pan from -1 (left) to +1 (right) for directional lure audio. */
+  readonly pan?: number;
+}
+
 interface ActiveVoiceEntry {
   readonly id: IntroVoiceClipId;
   readonly source: AudioBufferSourceNode;
@@ -49,6 +54,7 @@ export class IntroVoicePlayer {
   private readonly activeVoices = new Set<ActiveVoiceEntry>();
   private reverbImpulse: AudioBuffer | null = null;
   private pendingClip: IntroVoiceClipId | null = null;
+  private pendingOptions: IntroVoicePlayOptions | undefined;
   private generation = 0;
   private cryIntensityScale = 1;
 
@@ -68,21 +74,23 @@ export class IntroVoicePlayer {
     }
   }
 
-  play(id: IntroVoiceClipId): void {
+  play(id: IntroVoiceClipId, options?: IntroVoicePlayOptions): void {
     const token = this.generation;
     this.pendingClip = id;
+    this.pendingOptions = options;
     const context = this.audio.getContext();
     if (!context || context.state !== 'running') {
       // Pre-fetch buffer silently while waiting for user gesture / unlock.
       void this.loadBuffer(id);
       return;
     }
-    void this.startClip(id, token);
+    void this.startClip(id, token, options);
   }
 
   /** Call from a user click/keydown gesture when autoplay blocked initial playback. */
   handleUserGesture(): void {
     const pending = this.pendingClip;
+    const options = this.pendingOptions;
     if (!pending) return;
     const token = this.generation;
     void this.audio.unlock().then(() => {
@@ -90,10 +98,55 @@ export class IntroVoicePlayer {
       if (this.pendingClip !== pending) return;
       const context = this.audio.getContext();
       if (!context || context.state !== 'running') return;
-      void this.startClip(pending, token);
+      void this.startClip(pending, token, options);
     }).catch(() => {
       // Silently ignore autoplay unlock errors.
     });
+  }
+
+  /** Subtle filtered dirt-scrape / heavy breath burst for the drag-to-house beat. */
+  playDragScrape(duration = 0.42, gain = 0.08): void {
+    const routing = this.audio.getVoiceRouting('environment');
+    if (!routing || routing.context.state !== 'running') return;
+    const { context, destination } = routing;
+    const sampleCount = Math.max(1, Math.floor(context.sampleRate * Math.max(0.08, Math.min(duration, 1.2))));
+    const buffer = context.createBuffer(1, sampleCount, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      const env = Math.sin((i / sampleCount) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(340, context.currentTime);
+    filter.frequency.linearRampToValueAtTime(190, context.currentTime + duration);
+    filter.Q.value = 1.4;
+
+    const envGain = context.createGain();
+    const safeGain = Math.max(0.0001, Math.min(0.18, gain * this.cryIntensityScale));
+    const now = context.currentTime;
+    envGain.gain.setValueAtTime(0.0001, now);
+    envGain.gain.linearRampToValueAtTime(safeGain, now + 0.04);
+    envGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    source.connect(filter).connect(envGain).connect(destination);
+    source.onended = () => {
+      try {
+        source.disconnect();
+        filter.disconnect();
+        envGain.disconnect();
+      } catch {
+        // Ignore already disconnected nodes.
+      }
+    };
+    try {
+      source.start(now);
+    } catch {
+      // Ignore audio scheduling errors in headless environments.
+    }
   }
 
   stopClip(id: IntroVoiceClipId): void {
@@ -155,7 +208,7 @@ export class IntroVoicePlayer {
     return promise;
   }
 
-  private async startClip(id: IntroVoiceClipId, token: number): Promise<void> {
+  private async startClip(id: IntroVoiceClipId, token: number, options?: IntroVoicePlayOptions): Promise<void> {
     const buffer = await this.loadBuffer(id);
     if (!buffer) return;
     if (this.generation !== token) return;
@@ -181,17 +234,17 @@ export class IntroVoicePlayer {
     nodesToDisconnect.push(masterEnv);
 
     if (spec.muffledReverb) {
-      // Gentle muffled interior filter + subtle hallway reverb tail.
+      // Gentle muffled directional forest filter + subtle canopy reverb tail.
       const lowpass = context.createBiquadFilter();
       lowpass.type = 'lowpass';
-      lowpass.frequency.value = 1050;
-      lowpass.Q.value = 0.85;
+      lowpass.frequency.value = 920;
+      lowpass.Q.value = 0.9;
 
       const dryGain = context.createGain();
-      dryGain.gain.value = 0.72;
+      dryGain.gain.value = 0.68;
 
       const wetGain = context.createGain();
-      wetGain.gain.value = 0.42;
+      wetGain.gain.value = 0.44;
 
       const convolver = context.createConvolver();
       convolver.buffer = this.getOrCreateReverbImpulse(context);
@@ -199,7 +252,15 @@ export class IntroVoicePlayer {
       source.connect(lowpass);
       lowpass.connect(dryGain).connect(masterEnv);
       lowpass.connect(convolver).connect(wetGain).connect(masterEnv);
-      masterEnv.connect(destination);
+
+      if (typeof context.createStereoPanner === 'function' && options?.pan !== undefined) {
+        const panner = context.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, options.pan));
+        masterEnv.connect(panner).connect(destination);
+        nodesToDisconnect.push(panner);
+      } else {
+        masterEnv.connect(destination);
+      }
       nodesToDisconnect.push(lowpass, dryGain, wetGain, convolver);
     } else {
       source.connect(masterEnv).connect(destination);
