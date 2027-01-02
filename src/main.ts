@@ -37,6 +37,7 @@ import { FirstPersonHands } from './player/FirstPersonHands';
 import { Slice, TARGET_FREQUENCY } from './gameplay/Slice';
 import { STRINGS } from './i18n/strings';
 import { AudioManager } from './audio/AudioManager';
+import { IntroVoicePlayer } from './audio/IntroVoicePlayer';
 import { SoundEventManager } from './audio/SoundEventManager';
 import { isWithinHorizontalFieldOfView, ListenerBrain } from './ai/ListenerBrain';
 import { NavigationGrid, type NavigationObstacle } from './ai/NavigationGrid';
@@ -650,6 +651,7 @@ subtitleSize.addEventListener('change', () => {
 horrorIntensity.addEventListener('change', () => {
   const scale = horrorIntensity.value === 'low' ? '0.7' : horrorIntensity.value === 'high' ? '1.25' : '1';
   horrorIntensity.dataset.visualScale = scale;
+  introVoice.setHorrorIntensityScale(Number(scale));
 });
 
 el('settingsTitle').textContent = t.settings;
@@ -723,6 +725,7 @@ filmEffectsSetting.addEventListener('change', () => {
   persistPreferences();
 });
 const audio = new AudioManager();
+const introVoice = new IntroVoicePlayer(audio);
 const settingsStorageKey = 'the-last-frequency-settings-v1';
 
 function applyGraphicsPreset(value: unknown): void {
@@ -814,6 +817,7 @@ function restorePreferences(): void {
     subtitleSize.value === 'small' ? '0.88' : subtitleSize.value === 'large' ? '1.2' : '1',
   );
   horrorIntensity.dataset.visualScale = horrorIntensity.value === 'low' ? '0.7' : horrorIntensity.value === 'high' ? '1.25' : '1';
+  introVoice.setHorrorIntensityScale(Number(horrorIntensity.dataset.visualScale));
   view.setFov(Number(fieldOfViewInput.value));
   syncCameraMotion();
   for (const [name, input] of Object.entries(volumeInputs)) {
@@ -971,6 +975,7 @@ function resetIntroOverlays(): void {
 }
 
 function finishColdOpenToGameplay(): void {
+  introVoice.stopAll();
   resetIntroOverlays();
   if (introDiorama) {
     introDiorama.dispose();
@@ -1008,6 +1013,7 @@ const coldOpen = new ColdOpenSequence({
       introElapsed = 0;
       introStaticTimer = 0.65;
       audio.playRadioStatic(0.14, 1.4);
+      introVoice.play('intro');
     } else if (phase === 'forestWalk') {
       introSkip.hidden = false;
       introForestTimer = 0;
@@ -1020,12 +1026,14 @@ const coldOpen = new ColdOpenSequence({
       introSkip.hidden = false;
       introStaticTimer = 0.6;
       audio.playRadioStatic(0.22, 1.0);
+      introVoice.play('cry');
     } else if (phase === 'walkIn') {
       introSkip.hidden = false;
       introStaticTimer = 0.45;
       audio.playRadioStatic(0.45, 0.9);
       audio.playTone(290, 'creature', 0.45, 0.045, { x: introWalkEnd.x, y: 1.4, z: introWalkEnd.z });
     } else if (phase === 'jumpscare') {
+      introVoice.stopClip('cry');
       introCaption.style.opacity = '0';
       listenerModel.triggerAction('scream');
       listenerModel.triggerAction('attack');
@@ -1039,6 +1047,7 @@ const coldOpen = new ColdOpenSequence({
       audio.playTone(1320, 'player', 1.1, 0.025);
     } else if (phase === 'wakeup') {
       audio.playTone(54, 'player', 0.28, 0.07);
+      introVoice.play('wakeup');
     }
   },
   onComplete: () => {
@@ -1047,6 +1056,7 @@ const coldOpen = new ColdOpenSequence({
 });
 
 introSkip.addEventListener('click', () => {
+  introVoice.stopAll();
   coldOpen.skip();
 });
 
@@ -1350,8 +1360,11 @@ async function beginGame(continueSaved: boolean): Promise<void> {
   gameStarted = true;
   gamePaused = false;
   el('mainMenu').hidden = true;
-  const audioUnlock = audio.unlock();
+  const audioUnlock = audio.unlock().catch(() => {
+    // Allow intro playback to proceed silently if browser blocks autoplay.
+  });
   if (continueSaved || skipIntro || debugMonster) {
+    introVoice.stopAll();
     resetIntroOverlays();
     document.body.dataset.playing = 'true';
     hands.setVisible(true);
@@ -1364,6 +1377,7 @@ async function beginGame(continueSaved: boolean): Promise<void> {
     return;
   }
   await audioUnlock;
+  introVoice.preload();
   document.body.dataset.playing = 'false';
   hands.setVisible(false);
   flashlight.visible = true;
@@ -1686,8 +1700,11 @@ addEventListener('keydown', (event) => {
   if (coldOpen.isActive) {
     if ((event.code === 'Escape' || event.code === 'Space') && !event.repeat) {
       event.preventDefault();
+      introVoice.stopAll();
       coldOpen.skip();
+      return;
     }
+    introVoice.handleUserGesture();
     return;
   }
   if (event.code === 'Escape' && mapDialog.open) {
@@ -1765,6 +1782,10 @@ addEventListener('keydown', (event) => {
 });
 
 renderer.domElement.addEventListener('click', () => {
+  if (coldOpen.isActive) {
+    introVoice.handleUserGesture();
+    return;
+  }
   if (gameStarted && !gamePaused && !coldOpen.isActive) void renderer.domElement.requestPointerLock();
   if (message === t.start && gameStarted && !coldOpen.isActive) {
     message = '';

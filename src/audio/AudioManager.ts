@@ -133,6 +133,21 @@ export class AudioManager {
     };
   }
 
+  getVoiceRouting(category: AudioCategory | 'master'): { context: AudioContext; destination: AudioNode } | null {
+    if (!this.context) return null;
+    if (category === 'master') {
+      return { context: this.context, destination: this.masterGain ?? this.context.destination };
+    }
+    return {
+      context: this.context,
+      destination: this.gains.get(category) ?? this.masterGain ?? this.context.destination,
+    };
+  }
+
+  getContext(): AudioContext | null {
+    return this.context;
+  }
+
   async dispose(): Promise<void> {
     if (!this.context) return;
     const context = this.context;

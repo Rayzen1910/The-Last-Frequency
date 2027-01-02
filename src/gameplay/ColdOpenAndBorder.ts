@@ -118,13 +118,13 @@ export interface ColdOpenCallbacks {
   onComplete?: (skipped: boolean) => void;
 }
 
-const CAR_DURATION = 4.6;
-const FOREST_WALK_DURATION = 4.8;
-const APPROACH_DURATION = 3.8;
-const WALK_IN_DURATION = 3.6;
+const CAR_DURATION = 11.8; // Syncs first half of intro_protagonist_id.wav (24.17 s)
+const FOREST_WALK_DURATION = 12.6; // Completes intro_protagonist_id.wav smoothly
+const APPROACH_DURATION = 4.6; // Begins muffled cry_for_help_id.wav (8.91 s)
+const WALK_IN_DURATION = 4.8; // Lets cry_for_help_id.wav finish before jumpscare
 const JUMPSCARE_DURATION = 0.68; // 0.5-0.8 s target
 const FAINT_DURATION = 1.35;
-const WAKEUP_DURATION = 2.6;
+const WAKEUP_DURATION = 15.6; // Matches wakeup_id.wav (15.41 s)
 
 /**
  * Lightweight scripted cold-open sequence controller (engine-agnostic).
@@ -344,7 +344,7 @@ export class ColdOpenSequence {
       // Subtle anxious glance around the dim interior once inside.
       const lookPan = reducedMotion ? 0 : Math.sin(clamp01((u - 0.45) / 0.55) * Math.PI * 1.6) * 0.85;
       const eyeY = lerp(walkMid.y, walkEnd.y, moveT) + bob;
-      const cryVisible = this.phaseTime > 0.2 && this.phaseTime < 2.55;
+      const cryVisible = this.phaseTime > 0.15 && this.phaseTime < WALK_IN_DURATION - 0.35;
 
       return {
         phase: 'walkIn',
@@ -420,20 +420,21 @@ export class ColdOpenSequence {
 
     if (this.phase === 'wakeup') {
       const u = clamp01(this.phaseTime / WAKEUP_DURATION);
-      const rise = smoothstep(clamp01((u - 0.12) / 0.72));
-      // Two soft eyelid blinks before opening fully.
+      const t = this.phaseTime;
+      const rise = smoothstep(clamp01((t - 0.8) / 3.4));
+      // Two soft eyelid blinks over the first ~2.8 s, then stay open for wakeup_id.wav.
       let eyelidClose = 0;
-      if (u < 0.18) {
-        eyelidClose = lerp(1, 0.35, u / 0.18);
-      } else if (u < 0.29) {
-        eyelidClose = lerp(0.35, 0.92, (u - 0.18) / 0.11);
-      } else if (u < 0.5) {
-        eyelidClose = lerp(0.92, 0.15, (u - 0.29) / 0.21);
+      if (t < 0.65) {
+        eyelidClose = lerp(1, 0.35, t / 0.65);
+      } else if (t < 1.05) {
+        eyelidClose = lerp(0.35, 0.92, (t - 0.65) / 0.4);
+      } else if (t < 1.95) {
+        eyelidClose = lerp(0.92, 0.15, (t - 1.05) / 0.9);
       } else {
-        eyelidClose = lerp(0.15, 0, (u - 0.5) / 0.28);
+        eyelidClose = lerp(0.15, 0, clamp01((t - 1.95) / 0.95));
       }
       const eyeY = lerp(0.42, 1.6, rise);
-      const wakeSubVisible = u > 0.38 && u < 0.95;
+      const wakeSubVisible = t > 0.9 && u < 0.96;
       return {
         phase: 'wakeup',
         active: true,
@@ -441,7 +442,7 @@ export class ColdOpenSequence {
         lookAt: { x: wakeLook.x, y: lerp(0.95, 1.55, rise), z: wakeLook.z },
         roll: reducedMotion ? 0 : lerp(0.16, 0, rise),
         eyelidClose: clamp01(eyelidClose),
-        letterbox: clamp01(1 - (u - 0.76) / 0.24),
+        letterbox: clamp01(1 - (u - 0.88) / 0.12),
         flash: 0,
         subtitleText: wakeThought,
         subtitleVisible: wakeSubVisible,
