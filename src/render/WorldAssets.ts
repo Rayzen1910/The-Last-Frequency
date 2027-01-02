@@ -13,6 +13,9 @@ import { getTerrainHeightAt } from '../world/WorldBuilder';
 export const TREES_DAE_URL = '/models/trees/Trees.dae';
 export const ABANDONED_HOUSE_URL = '/models/Abandoned_House.glb';
 export const TERRAIN_BASE_Y = -0.11;
+export const TREE_GROUND_SINK = 0.32;
+export const TREE_BASE_SAMPLE_RADIUS = 0.65;
+export const OUTER_SKIRT_TREE_MARGIN = 20;
 
 export interface ExternalPlacement {
   readonly x: number;
@@ -23,6 +26,7 @@ export interface ExternalPlacement {
 
 export interface TreePlacement extends ExternalPlacement {
   readonly variant: number;
+  readonly isOuterSkirt?: boolean;
 }
 
 export interface NormalizeOptions {
@@ -105,8 +109,51 @@ export function isPointClearOfBuildings(x: number, z: number, margin = 2.0): boo
   return true;
 }
 
+function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Samples the minimum terrain height at (x, z) and 4 cardinal base offsets
+ * so undulating ground cannot leave part of a tree trunk hovering.
+ */
+export function sampleMinTerrainHeightAt(
+  x: number,
+  z: number,
+  sampleRadius = TREE_BASE_SAMPLE_RADIUS,
+): number {
+  return Math.min(
+    getTerrainHeightAt(x, z),
+    getTerrainHeightAt(x + sampleRadius, z),
+    getTerrainHeightAt(x - sampleRadius, z),
+    getTerrainHeightAt(x, z + sampleRadius),
+    getTerrainHeightAt(x, z - sampleRadius),
+  );
+}
+
+function isOutsideMajorInteriors(x: number, z: number, margin = 2.5): boolean {
+  // Stasiun Radio (20x32 at 0,0)
+  if (Math.abs(x) < 10 + margin && Math.abs(z) < 16 + margin) return false;
+  // Fasilitas ECHO (26x32 at 33,-55)
+  if (Math.abs(x - 33) < 13 + margin && Math.abs(z + 55) < 16 + margin) return false;
+  return true;
+}
+
 function buildExteriorTreePlacements(): readonly TreePlacement[] {
-  const candidates: readonly { readonly point: WorldPoint; readonly height: number; readonly variant: number; readonly rot: number }[] = [
+  const rng = createSeededRandom(20090717);
+  const candidates: Array<{
+    readonly point: WorldPoint;
+    readonly height: number;
+    readonly variant: number;
+    readonly rot: number;
+    readonly isOuterSkirt?: boolean;
+  }> = [
     // Outer ring around Desa Wanasetra (local space, well outside 26x32 village footprint)
     { point: worldFromLocal('village', -18, -16), height: 7.4, variant: 0, rot: 0.4 },
     { point: worldFromLocal('village', -18, -8), height: 6.5, variant: 1, rot: 1.8 },
@@ -169,24 +216,174 @@ function buildExteriorTreePlacements(): readonly TreePlacement[] {
     { point: { x: 54, z: -32 }, height: 8.5, variant: 7, rot: 3.7 },
   ];
 
+  const pushSeeded = (
+    x: number,
+    z: number,
+    minHeight: number,
+    maxHeight: number,
+    isOuterSkirt = false,
+  ): void => {
+    candidates.push({
+      point: { x, z },
+      height: minHeight + rng() * (maxHeight - minHeight),
+      variant: Math.floor(rng() * 8),
+      rot: rng() * Math.PI * 2,
+      isOuterSkirt,
+    });
+  };
+
+  // 1. Dense rings around Forbidden Forest (center at -54, -55)
+  const addRing = (
+    cx: number,
+    cz: number,
+    rx: number,
+    rz: number,
+    count: number,
+    jitter: number,
+    minH: number,
+    maxH: number,
+    isOuterSkirt = false,
+  ): void => {
+    const phase = rng() * Math.PI * 2;
+    for (let i = 0; i < count; i += 1) {
+      const angle = phase + (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.16;
+      const rOffset = (rng() - 0.5) * jitter;
+      pushSeeded(
+        cx + Math.cos(angle) * (rx + rOffset),
+        cz + Math.sin(angle) * (rz + rOffset),
+        minH,
+        maxH,
+        isOuterSkirt,
+      );
+    }
+  };
+
+  addRing(-54, -55, 22, 23, 20, 4.5, 7.2, 9.6);
+  addRing(-54, -55, 27, 27, 24, 5.5, 7.8, 10.4);
+
+  // 2. Outer Desa Wanasetra edges (center at -40, -20)
+  addRing(-40, -20, 22, 24, 18, 4.0, 6.8, 8.9);
+  addRing(-40, -20, 28, 28, 16, 4.5, 7.4, 9.6);
+
+  // 3. Dense backdrop behind Abandoned_House.glb (Rumah 07)
+  for (let i = 0; i < 14; i += 1) {
+    const angle = Math.PI * 0.65 + (i / 13) * Math.PI * 1.15 + (rng() - 0.5) * 0.12;
+    const dist = 7.5 + rng() * 11.5;
+    pushSeeded(
+      ABANDONED_HOUSE_PLACEMENT.x + Math.cos(angle) * dist,
+      ABANDONED_HOUSE_PLACEMENT.z + Math.sin(angle) * dist,
+      7.6,
+      10.2,
+    );
+  }
+
+  // 4. Road approach & outer corridor groves (east/north/south fill)
+  const corridorCenters: readonly WorldPoint[] = [
+    { x: -24, z: -18 },
+    { x: -20, z: 12 },
+    { x: -12, z: -34 },
+    { x: -4, z: -48 },
+    { x: 10, z: -40 },
+    { x: 26, z: -18 },
+    { x: 42, z: -12 },
+    { x: 52, z: -26 },
+    { x: 56, z: -56 },
+    { x: 18, z: 10 },
+    { x: 34, z: 4 },
+    { x: 50, z: 2 },
+    { x: -6, z: -74 },
+    { x: 14, z: -74 },
+    { x: 38, z: -76 },
+  ];
+  for (const center of corridorCenters) {
+    const count = 2 + Math.floor(rng() * 2);
+    for (let i = 0; i < count; i += 1) {
+      pushSeeded(
+        center.x + (rng() - 0.5) * 14,
+        center.z + (rng() - 0.5) * 12,
+        6.8,
+        9.4,
+      );
+    }
+  }
+
+  // 5. Outer horizon skirt ring just beyond the perimeter collider for endless forest depth
+  const skirtRingConfigs = [
+    { side: 'north', count: 16 },
+    { side: 'south', count: 14 },
+    { side: 'west', count: 14 },
+    { side: 'east', count: 12 },
+  ] as const;
+  for (const { side, count } of skirtRingConfigs) {
+    for (let i = 0; i < count; i += 1) {
+      const t = (i + 0.5) / count;
+      const depth = 4.5 + rng() * 12.5;
+      if (side === 'north') {
+        const x = WORLD_BOUNDS.minX - 6 + t * (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX + 12) + (rng() - 0.5) * 4;
+        pushSeeded(x, WORLD_BOUNDS.minZ - depth, 8.2, 11.4, true);
+      } else if (side === 'south') {
+        const x = WORLD_BOUNDS.minX - 6 + t * (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX + 12) + (rng() - 0.5) * 4;
+        pushSeeded(x, WORLD_BOUNDS.maxZ + depth, 8.0, 11.0, true);
+      } else if (side === 'west') {
+        const z = WORLD_BOUNDS.minZ - 4 + t * (WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ + 8) + (rng() - 0.5) * 4;
+        pushSeeded(WORLD_BOUNDS.minX - depth, z, 8.2, 11.4, true);
+      } else {
+        const z = WORLD_BOUNDS.minZ - 4 + t * (WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ + 8) + (rng() - 0.5) * 4;
+        pushSeeded(WORLD_BOUNDS.maxX + depth, z, 8.0, 11.2, true);
+      }
+    }
+  }
+
   const houseExclusionRadius = 6.2;
-  return candidates
-    .filter(({ point }) => (
+  const accepted: TreePlacement[] = [];
+
+  for (const candidate of candidates) {
+    const { point, height, variant, rot } = candidate;
+    const isInsidePlayable = (
       point.x > WORLD_BOUNDS.minX + 2
       && point.x < WORLD_BOUNDS.maxX - 2
       && point.z > WORLD_BOUNDS.minZ + 2
       && point.z < WORLD_BOUNDS.maxZ - 2
-      && isPointClearOfRoads(point.x, point.z, 2.2)
-      && isPointClearOfBuildings(point.x, point.z, 2.0)
-      && Math.hypot(point.x - ABANDONED_HOUSE_PLACEMENT.x, point.z - ABANDONED_HOUSE_PLACEMENT.z) > houseExclusionRadius
-    ))
-    .map(({ point, height, variant, rot }) => ({
+    );
+    const isOuterSkirt = Boolean(candidate.isOuterSkirt) || !isInsidePlayable;
+
+    if (isOuterSkirt) {
+      // Ensure outer skirt trees stay beyond the hard border and within terrain bounds
+      const withinSkirt = (
+        point.x >= WORLD_BOUNDS.minX - OUTER_SKIRT_TREE_MARGIN
+        && point.x <= WORLD_BOUNDS.maxX + OUTER_SKIRT_TREE_MARGIN
+        && point.z >= WORLD_BOUNDS.minZ - OUTER_SKIRT_TREE_MARGIN
+        && point.z <= WORLD_BOUNDS.maxZ + OUTER_SKIRT_TREE_MARGIN
+      );
+      if (!withinSkirt || isInsidePlayable) continue;
+    } else {
+      if (
+        !isPointClearOfRoads(point.x, point.z, 2.2)
+        || !isPointClearOfBuildings(point.x, point.z, 2.0)
+        || !isOutsideMajorInteriors(point.x, point.z, 2.4)
+        || Math.hypot(point.x - ABANDONED_HOUSE_PLACEMENT.x, point.z - ABANDONED_HOUSE_PLACEMENT.z) <= houseExclusionRadius
+      ) {
+        continue;
+      }
+    }
+
+    const minSpacing = isOuterSkirt ? 3.8 : 2.9;
+    const tooClose = accepted.some(
+      (existing) => Math.hypot(point.x - existing.x, point.z - existing.z) < minSpacing,
+    );
+    if (tooClose) continue;
+
+    accepted.push({
       x: point.x,
       z: point.z,
       rotationY: rot,
       targetHeight: height,
       variant,
-    }));
+      ...(isOuterSkirt ? { isOuterSkirt: true } : {}),
+    });
+  }
+
+  return accepted;
 }
 
 export const EXTERIOR_TREE_PLACEMENTS: readonly TreePlacement[] = buildExteriorTreePlacements();
@@ -270,16 +467,20 @@ function tuneNightReadableMaterial(
  */
 export function wrapNormalizedTreePrototype(
   raw: THREE.Object3D,
-  parentRotation?: THREE.Euler,
+  parentRotation?: THREE.Euler | THREE.Quaternion,
 ): THREE.Group {
   const clone = raw.clone(true);
   clone.position.set(0, 0, 0);
 
   const orientPivot = new THREE.Group();
   orientPivot.name = `${raw.name || 'tree'}-orient`;
-  orientPivot.add(clone);
 
-  if (
+  if (parentRotation instanceof THREE.Quaternion) {
+    // Full combined orientation (ancestor * child) is carried by orientPivot,
+    // so reset the cloned root quaternion to avoid double-applying local tilt.
+    clone.quaternion.identity();
+    orientPivot.quaternion.copy(parentRotation);
+  } else if (
     parentRotation
     && (
       Math.abs(parentRotation.x) > 1e-4
@@ -289,13 +490,19 @@ export function wrapNormalizedTreePrototype(
   ) {
     orientPivot.rotation.copy(parentRotation);
   }
+
+  orientPivot.add(clone);
   orientPivot.updateMatrixWorld(true);
 
   const orientedBox = new THREE.Box3().setFromObject(orientPivot);
   const orientedSize = new THREE.Vector3();
   orientedBox.getSize(orientedSize);
   if (orientedSize.z > orientedSize.y && orientedSize.z > orientedSize.x) {
-    orientPivot.rotation.x -= Math.PI / 2;
+    const uprightFix = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(1, 0, 0),
+      -Math.PI / 2,
+    );
+    orientPivot.quaternion.premultiply(uprightFix);
     orientPivot.updateMatrixWorld(true);
   }
 
@@ -316,8 +523,8 @@ export function extractTreePrototypes(daeScene: THREE.Object3D): THREE.Object3D[
     for (const child of node.children) {
       const lowerName = child.name.toLowerCase();
       if (lowerName.startsWith('tree')) {
-        const combinedRotation = new THREE.Euler().setFromQuaternion(nodeQuat);
-        const wrapper = wrapNormalizedTreePrototype(child, combinedRotation);
+        const childQuat = nodeQuat.clone().multiply(child.quaternion);
+        const wrapper = wrapNormalizedTreePrototype(child, childQuat);
         const seen = new Set<THREE.Material>();
         wrapper.traverse((desc) => {
           if (!(desc instanceof THREE.Mesh)) return;
@@ -341,8 +548,7 @@ export function extractTreePrototypes(daeScene: THREE.Object3D): THREE.Object3D[
 
   collect(daeScene, new THREE.Quaternion());
   if (prototypes.length === 0) {
-    const rootRotation = new THREE.Euler().setFromQuaternion(daeScene.quaternion);
-    prototypes.push(wrapNormalizedTreePrototype(daeScene, rootRotation));
+    prototypes.push(wrapNormalizedTreePrototype(daeScene, daeScene.quaternion.clone()));
   }
   return prototypes;
 }
@@ -401,14 +607,24 @@ export function loadExternalWorldAssets(
         if (!proto) continue;
         const tree = proto.clone(true);
         tree.name = `exterior-tree-${index}`;
+        if (placement.isOuterSkirt) {
+          tree.traverse((desc) => {
+            if (desc instanceof THREE.Mesh) {
+              desc.castShadow = false;
+              desc.receiveShadow = false;
+            }
+          });
+        }
         tree.scale.setScalar(placement.targetHeight);
         tree.rotation.y = placement.rotationY;
-        const groundY = getTerrainHeightAt(placement.x, placement.z);
-        tree.position.set(placement.x, groundY, placement.z);
+        const baseY = sampleMinTerrainHeightAt(placement.x, placement.z);
+        const sinkOffset = TREE_GROUND_SINK * Math.min(1.25, Math.max(0.75, placement.targetHeight / 7.5));
+        const targetMinY = baseY - sinkOffset;
+        tree.position.set(placement.x, targetMinY, placement.z);
         tree.updateMatrixWorld(true);
         const placedBox = new THREE.Box3().setFromObject(tree);
         if (Number.isFinite(placedBox.min.y)) {
-          tree.position.y += groundY - placedBox.min.y;
+          tree.position.y += targetMinY - placedBox.min.y;
           tree.updateMatrixWorld(true);
         }
         treeGroup.add(tree);

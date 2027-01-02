@@ -4,14 +4,18 @@ import { WORLD_BOUNDS } from '../../world/AreaLayout';
 import {
   ABANDONED_HOUSE_PLACEMENT,
   EXTERIOR_TREE_PLACEMENTS,
+  OUTER_SKIRT_TREE_MARGIN,
   TERRAIN_BASE_Y,
+  TREE_GROUND_SINK,
   extractTreePrototypes,
   isPointClearOfBuildings,
   isPointClearOfRoads,
   loadExternalWorldAssets,
   normalizeObjectToGround,
+  sampleMinTerrainHeightAt,
   wrapNormalizedTreePrototype,
 } from '../../render/WorldAssets';
+import { getTerrainHeightAt } from '../../world/WorldBuilder';
 
 describe('WorldAssets', () => {
   it('normalizes model height and seats its bottom flush on groundY', () => {
@@ -55,17 +59,36 @@ describe('WorldAssets', () => {
     expect(isPointClearOfBuildings(x, z, 2.0)).toBe(true);
   });
 
-  it('scatters exterior trees without blocking roads, buildings, or Rumah 07', () => {
-    expect(EXTERIOR_TREE_PLACEMENTS.length).toBeGreaterThanOrEqual(12);
+  it('scatters dense exterior trees across playable rings and outer skirt without blocking paths', () => {
+    expect(EXTERIOR_TREE_PLACEMENTS.length).toBeGreaterThanOrEqual(150);
+    expect(EXTERIOR_TREE_PLACEMENTS.length).toBeLessThanOrEqual(210);
+    const outerSkirtTrees = EXTERIOR_TREE_PLACEMENTS.filter((tree) => tree.isOuterSkirt);
+    expect(outerSkirtTrees.length).toBeGreaterThanOrEqual(20);
+
     for (const tree of EXTERIOR_TREE_PLACEMENTS) {
-      expect(tree.x).toBeGreaterThan(WORLD_BOUNDS.minX);
-      expect(tree.x).toBeLessThan(WORLD_BOUNDS.maxX);
-      expect(tree.z).toBeGreaterThan(WORLD_BOUNDS.minZ);
-      expect(tree.z).toBeLessThan(WORLD_BOUNDS.maxZ);
-      expect(isPointClearOfRoads(tree.x, tree.z, 2.0)).toBe(true);
-      expect(isPointClearOfBuildings(tree.x, tree.z, 1.8)).toBe(true);
-      expect(Math.hypot(tree.x - ABANDONED_HOUSE_PLACEMENT.x, tree.z - ABANDONED_HOUSE_PLACEMENT.z)).toBeGreaterThan(6);
+      if (tree.isOuterSkirt) {
+        expect(tree.x).toBeGreaterThanOrEqual(WORLD_BOUNDS.minX - OUTER_SKIRT_TREE_MARGIN);
+        expect(tree.x).toBeLessThanOrEqual(WORLD_BOUNDS.maxX + OUTER_SKIRT_TREE_MARGIN);
+        expect(tree.z).toBeGreaterThanOrEqual(WORLD_BOUNDS.minZ - OUTER_SKIRT_TREE_MARGIN);
+        expect(tree.z).toBeLessThanOrEqual(WORLD_BOUNDS.maxZ + OUTER_SKIRT_TREE_MARGIN);
+      } else {
+        expect(tree.x).toBeGreaterThan(WORLD_BOUNDS.minX);
+        expect(tree.x).toBeLessThan(WORLD_BOUNDS.maxX);
+        expect(tree.z).toBeGreaterThan(WORLD_BOUNDS.minZ);
+        expect(tree.z).toBeLessThan(WORLD_BOUNDS.maxZ);
+        expect(isPointClearOfRoads(tree.x, tree.z, 2.0)).toBe(true);
+        expect(isPointClearOfBuildings(tree.x, tree.z, 1.8)).toBe(true);
+        expect(Math.hypot(tree.x - ABANDONED_HOUSE_PLACEMENT.x, tree.z - ABANDONED_HOUSE_PLACEMENT.z)).toBeGreaterThan(6);
+      }
     }
+  });
+
+  it('samples minimum terrain height across tree base offsets and uses a positive sink offset', () => {
+    const center = getTerrainHeightAt(-40, -20);
+    const sampled = sampleMinTerrainHeightAt(-40, -20);
+    expect(sampled).toBeLessThanOrEqual(center);
+    expect(TREE_GROUND_SINK).toBeGreaterThanOrEqual(0.25);
+    expect(TREE_GROUND_SINK).toBeLessThanOrEqual(0.4);
   });
 
   it('safely skips async loading in headless mode when autoLoad is false', () => {
@@ -104,6 +127,25 @@ describe('WorldAssets', () => {
 
     const proto = wrapNormalizedTreePrototype(rawTree);
     const box = new THREE.Box3().setFromObject(proto);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    expect(size.y).toBeCloseTo(1, 4);
+    expect(size.y).toBeGreaterThan(size.x);
+    expect(size.y).toBeGreaterThan(size.z);
+    expect(box.min.y).toBeCloseTo(0, 4);
+  });
+
+  it('includes child node local quaternion so extracted trees do not inherit a skewed bounding box', () => {
+    const daeScene = new THREE.Group();
+    const rawTree = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 8));
+    rawTree.name = 'Tree_LocalTilt';
+    rawTree.rotation.set(-Math.PI / 2, 0.35, 0);
+    daeScene.add(rawTree);
+
+    const [proto] = extractTreePrototypes(daeScene);
+    expect(proto).toBeDefined();
+    const box = new THREE.Box3().setFromObject(proto!);
     const size = new THREE.Vector3();
     box.getSize(size);
 
