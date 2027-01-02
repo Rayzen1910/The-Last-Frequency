@@ -14,6 +14,9 @@ import {
   createProceduralPBRMaps,
   type SurfaceMaps,
 } from '../render/ProceduralTextures';
+import type { WindSwayController } from '../render/WindSway';
+import { computeCableSwayMask } from '../render/windSwayConfig';
+import { worldFromLocal } from './AreaLayout';
 
 const collisionMeshes: THREE.Mesh[] = [];
 
@@ -176,11 +179,12 @@ function createBuilding(building: WorldBuilding, pbr: WorldPBRPalette): THREE.Gr
   return group;
 }
 
-function createForest(scene: THREE.Scene, pbr: WorldPBRPalette): void {
+function createForest(scene: THREE.Scene, pbr: WorldPBRPalette, windSway?: WindSwayController): void {
   const trunkGeometry = new THREE.CylinderGeometry(0.13, 0.23, 2.1, 7);
   const crownGeometry = new THREE.IcosahedronGeometry(1, 0);
   const trunkMaterial = makePBRMaterial(0x382d22, pbr.wood);
   const crownMaterial = new THREE.MeshStandardMaterial({ color: 0x263b2b, roughness: 1, flatShading: true });
+  windSway?.applyCanopySway(crownMaterial);
 
   for (const [index, point] of WORLD_VEGETATION.entries()) {
     const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
@@ -274,7 +278,103 @@ function createForest(scene: THREE.Scene, pbr: WorldPBRPalette): void {
   scene.add(campsite);
 }
 
-export function buildWorld(scene: THREE.Scene): readonly THREE.Mesh[] {
+function createVillageBushes(scene: THREE.Scene, windSway?: WindSwayController): void {
+  const bushPositions = WORLD_VEGETATION.filter((_, index) => index % 2 === 0);
+  if (bushPositions.length === 0) return;
+
+  const bushGeometry = new THREE.IcosahedronGeometry(0.48, 0);
+  const bushMaterial = new THREE.MeshStandardMaterial({
+    color: 0x1f3023,
+    roughness: 1,
+    flatShading: true,
+  });
+  windSway?.applyBushSway(bushMaterial);
+
+  const bushes = new THREE.InstancedMesh(bushGeometry, bushMaterial, bushPositions.length);
+  bushes.name = 'village-bushes';
+  bushes.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < bushPositions.length; i += 1) {
+    const point = bushPositions[i]!;
+    const angle = i * 2.39996;
+    const dist = 1.05 + (i % 3) * 0.28;
+    const sx = 1.05 + (i % 4) * 0.14;
+    const sy = 0.58 + (i % 3) * 0.1;
+    const sz = 0.95 + ((i + 1) % 3) * 0.14;
+    dummy.position.set(point.x + Math.cos(angle) * dist, sy * 0.26, point.z + Math.sin(angle) * dist);
+    dummy.rotation.set(0, angle, 0);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    bushes.setMatrixAt(i, dummy.matrix);
+  }
+  bushes.instanceMatrix.needsUpdate = true;
+  bushes.computeBoundingSphere();
+  scene.add(bushes);
+}
+
+function createVillageCables(scene: THREE.Scene, windSway?: WindSwayController): void {
+  const villageBuildings = WORLD_BUILDINGS.filter((b) => b.area === 'village');
+  if (villageBuildings.length < 2) return;
+
+  const cableGroup = new THREE.Group();
+  cableGroup.name = 'village-utility-cables';
+
+  const cableMaterial = new THREE.MeshStandardMaterial({
+    color: 0x141718,
+    roughness: 0.9,
+    metalness: 0.2,
+  });
+  windSway?.applyCableSway(cableMaterial);
+
+  const anchors = villageBuildings.map((b) => {
+    const world = worldFromLocal(b.area, b.localX, b.localZ);
+    return new THREE.Vector3(world.x, 3.25, world.z);
+  });
+
+  // Connect nearby buildings with subtle sagging overhead utility lines.
+  const added = new Set<string>();
+  const tubularSegments = 12;
+  const radialSegments = 4;
+  for (let i = 0; i < anchors.length; i += 1) {
+    let bestJ = -1;
+    let bestDist = Infinity;
+    for (let j = 0; j < anchors.length; j += 1) {
+      if (i === j) continue;
+      const d = anchors[i]!.distanceTo(anchors[j]!);
+      if (d > 2 && d < 26 && d < bestDist) {
+        bestDist = d;
+        bestJ = j;
+      }
+    }
+    if (bestJ < 0) continue;
+    const key = i < bestJ ? `${i}-${bestJ}` : `${bestJ}-${i}`;
+    if (added.has(key)) continue;
+    added.add(key);
+
+    const start = anchors[i]!;
+    const end = anchors[bestJ]!;
+    const mid = start.clone().lerp(end, 0.5);
+    mid.y -= Math.min(1.15, 0.28 + bestDist * 0.045);
+
+    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+    const geometry = new THREE.TubeGeometry(curve, tubularSegments, 0.024, radialSegments, false);
+    const uvAttr = geometry.getAttribute('uv');
+    const pinData = new Float32Array(uvAttr.count);
+    for (let v = 0; v < uvAttr.count; v += 1) {
+      pinData[v] = computeCableSwayMask(uvAttr.getX(v));
+    }
+    geometry.setAttribute('aCablePin', new THREE.BufferAttribute(pinData, 1));
+
+    const cable = new THREE.Mesh(geometry, cableMaterial);
+    cable.name = `village-cable-${key}`;
+    cableGroup.add(cable);
+  }
+
+  scene.add(cableGroup);
+}
+
+export function buildWorld(scene: THREE.Scene, windSway?: WindSwayController): readonly THREE.Mesh[] {
   collisionMeshes.length = 0;
   const width = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
   const depth = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
@@ -301,6 +401,8 @@ export function buildWorld(scene: THREE.Scene): readonly THREE.Mesh[] {
   const pbr = getWorldPBRPalette();
   for (const road of WORLD_ROADS) scene.add(createRoad(road.id, road.width, road.points));
   for (const building of WORLD_BUILDINGS) scene.add(createBuilding(building, pbr));
-  createForest(scene, pbr);
+  createForest(scene, pbr, windSway);
+  createVillageBushes(scene, windSway);
+  createVillageCables(scene, windSway);
   return [...collisionMeshes];
 }

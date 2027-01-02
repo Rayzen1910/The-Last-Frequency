@@ -16,6 +16,7 @@ import { getFilmEffectProfile, resolveFilmEffectSettings } from './render/filmEf
 import { NightHeightFog } from './render/NightHeightFog';
 import { GpuParticles } from './render/GpuParticles';
 import { VolumetricFlashlightBeam } from './render/VolumetricFlashlightBeam';
+import { WindSwayController } from './render/WindSway';
 import { ContactShadows } from './render/ContactShadows';
 import {
   DEFAULT_CORNER_HEIGHT,
@@ -123,7 +124,8 @@ const surfaces: Record<SurfaceType, SurfaceMaps> = {
   wood: createProceduralPBRMaps('wood', { seed: 43, maxAnisotropy }),
   rust: createProceduralPBRMaps('rust', { seed: 59, maxAnisotropy }),
 };
-const statics: THREE.Mesh[] = [...buildWorld(scene)];
+const windSway = new WindSwayController('radio-station');
+const statics: THREE.Mesh[] = [...buildWorld(scene, windSway)];
 
 function box(
   w: number,
@@ -1600,6 +1602,12 @@ const loop = new GameLoop({
     }
     const visualDanger = Math.min(1, dangerLevel * Number(horrorIntensity.dataset.visualScale ?? '1'));
     colorGrading.setDanger(visualDanger);
+    windSway.update({
+      dt,
+      area: currentArea,
+      visualDanger,
+      reducedMotion,
+    });
     const activePreset = resolveRenderQuality(graphicsPreset.value);
     const filmState = resolveFilmEffectSettings(
       activePreset,
