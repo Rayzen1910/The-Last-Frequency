@@ -1539,6 +1539,7 @@ const loop = new GameLoop({
       Math.PI / 2,
     );
     listenerPreviousPosition.set(listenerPosition.x, listenerPosition.y, listenerPosition.z);
+    const previousListenerState = listener.state;
     listener.update(
       dt,
       { x: player.position.x, y: player.position.y, z: player.position.z },
@@ -1551,6 +1552,10 @@ const loop = new GameLoop({
       slice.gensetOn,
       gameSeconds,
     );
+    listenerModel.setState(listener.state);
+    if (previousListenerState === 'CHASING' && listener.state === 'SEARCHING') {
+      listenerModel.triggerAction('scream');
+    }
     const listenerMoveX = listener.position.x - listenerPreviousPosition.x;
     const listenerMoveZ = listener.position.z - listenerPreviousPosition.z;
     if (Math.hypot(listenerMoveX, listenerMoveZ) > 0.02) {
@@ -1566,6 +1571,7 @@ const loop = new GameLoop({
     ) {
       const dead = stats.damage(28 * dt);
       stats.frighten(1.5 * dt);
+      listenerModel.triggerAction('attack');
       if (dead) {
         failedEncounters += 1;
         player.setState('DEAD');
@@ -1655,6 +1661,7 @@ const loop = new GameLoop({
       filmGrain.setTime(clock);
     }
     listenerModel.setDanger(visualDanger);
+    listenerModel.update(dt);
     nightFog.update({
       dt,
       area: currentArea,
