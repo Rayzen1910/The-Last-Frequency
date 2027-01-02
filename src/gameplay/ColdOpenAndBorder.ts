@@ -1,5 +1,7 @@
 export type ColdOpenPhase =
   | 'idle'
+  | 'car'
+  | 'forestWalk'
   | 'approach'
   | 'walkIn'
   | 'jumpscare'
@@ -111,19 +113,22 @@ export interface ColdOpenCallbacks {
   readonly walkEnd: Vec3;
   readonly wakeSpawn: Vec3;
   readonly wakeYaw: number;
+  readonly dioramaOrigin?: Vec3;
   onPhaseChange?: (phase: ColdOpenPhase) => void;
   onComplete?: (skipped: boolean) => void;
 }
 
-const APPROACH_DURATION = 9.0;
-const WALK_IN_DURATION = 4.2;
+const CAR_DURATION = 4.6;
+const FOREST_WALK_DURATION = 4.8;
+const APPROACH_DURATION = 3.8;
+const WALK_IN_DURATION = 3.6;
 const JUMPSCARE_DURATION = 0.68; // 0.5-0.8 s target
 const FAINT_DURATION = 1.35;
 const WAKEUP_DURATION = 2.6;
 
 /**
  * Lightweight scripted cold-open sequence controller (engine-agnostic).
- * Phases: approach -> walkIn -> jumpscare -> faint -> wakeup -> done.
+ * Phases: car -> forestWalk -> approach -> walkIn -> jumpscare -> faint -> wakeup -> done.
  */
 export class ColdOpenSequence {
   private phase: ColdOpenPhase = 'idle';
@@ -143,9 +148,9 @@ export class ColdOpenSequence {
   }
 
   start(): void {
-    this.phase = 'approach';
+    this.phase = 'car';
     this.phaseTime = 0;
-    this.callbacks.onPhaseChange?.('approach');
+    this.callbacks.onPhaseChange?.('car');
   }
 
   skip(): void {
@@ -169,6 +174,16 @@ export class ColdOpenSequence {
     if (!this.isActive) return;
     const safeDt = Math.max(0, Math.min(dt, 0.1));
     this.phaseTime += safeDt;
+
+    if (this.phase === 'car' && this.phaseTime >= CAR_DURATION) {
+      this.advancePhase('forestWalk');
+      return;
+    }
+
+    if (this.phase === 'forestWalk' && this.phaseTime >= FOREST_WALK_DURATION) {
+      this.advancePhase('approach');
+      return;
+    }
 
     if (this.phase === 'approach' && this.phaseTime >= APPROACH_DURATION) {
       this.advancePhase('walkIn');
@@ -224,6 +239,68 @@ export class ColdOpenSequence {
     const rightX = -fwdZ;
     const rightZ = fwdX;
 
+    const origin: Vec3 = this.callbacks.dioramaOrigin ?? { x: -300, y: 0, z: 0 };
+
+    if (this.phase === 'car') {
+      const u = clamp01(this.phaseTime / CAR_DURATION);
+      const drift = smoothstep(u);
+      const breathY = reducedMotion ? 0 : Math.sin(this.phaseTime * 1.4) * 0.035;
+      const swayX = reducedMotion ? 0 : Math.sin(this.phaseTime * 0.75) * 0.14;
+      const camX = origin.x + lerp(2.6, 2.05, drift) + swayX;
+      const camY = origin.y + 1.54 + breathY;
+      const camZ = origin.z + lerp(4.8, 3.6, drift);
+      const subVisible = u > 0.06 && u < 0.94 && storyLines.length > 0;
+      const eyeOpen = clamp01(1 - u / 0.18);
+      return {
+        phase: 'car',
+        active: true,
+        cameraPos: { x: camX, y: camY, z: camZ },
+        lookAt: { x: origin.x + 0.15, y: origin.y + 1.12, z: origin.z - 3.3 },
+        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 0.65) * 0.008,
+        eyelidClose: eyeOpen,
+        letterbox: clamp01(u / 0.14),
+        flash: 0,
+        subtitleText: storyLines[0] ?? '',
+        subtitleVisible: subVisible,
+        subtitleItalic: false,
+        showMonster: false,
+        monsterPos: { x: 0, y: 0, z: 0 },
+        monsterFacing: { x: 0, y: 0, z: 1 },
+      };
+    }
+
+    if (this.phase === 'forestWalk') {
+      const u = clamp01(this.phaseTime / FOREST_WALK_DURATION);
+      const walkT = smoothstep(u);
+      const posZ = origin.z + lerp(-7.8, -23.5, walkT);
+      const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 4.9) * 0.045;
+      const sway = reducedMotion ? 0 : Math.sin(this.phaseTime * 2.45) * 0.08;
+      const lookPan = reducedMotion ? 0 : Math.sin(this.phaseTime * 1.15) * 0.85;
+      const subVisible = u > 0.06 && u < 0.9 && storyLines.length > 1;
+      // Soft dip to black right before cutting to Desa Wanasetra station exterior.
+      const fadeOut = u > 0.86 ? clamp01((u - 0.86) / 0.14) : 0;
+      return {
+        phase: 'forestWalk',
+        active: true,
+        cameraPos: { x: origin.x + 0.15 + sway, y: origin.y + 1.6 + bob, z: posZ },
+        lookAt: {
+          x: origin.x + lookPan,
+          y: origin.y + 1.48 + bob * 0.4,
+          z: posZ - 11.5,
+        },
+        roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 2.45) * 0.014,
+        eyelidClose: fadeOut,
+        letterbox: 1,
+        flash: 0,
+        subtitleText: storyLines[1] ?? '',
+        subtitleVisible: subVisible,
+        subtitleItalic: true,
+        showMonster: false,
+        monsterPos: { x: 0, y: 0, z: 0 },
+        monsterFacing: { x: 0, y: 0, z: 1 },
+      };
+    }
+
     if (this.phase === 'approach') {
       const u = clamp01(this.phaseTime / APPROACH_DURATION);
       const t = smoothstep(u);
@@ -232,13 +309,8 @@ export class ColdOpenSequence {
       const bob = reducedMotion ? 0 : Math.sin(this.phaseTime * 4.4) * 0.04;
       const sway = reducedMotion ? 0 : Math.sin(this.phaseTime * 2.2) * 0.05;
       const eyeY = lerp(walkStart.y, walkMid.y, t) + bob;
-
-      // Cycle timed 2009 origin story lines across the approach shot.
-      const lineCount = storyLines.length;
-      const segLen = lineCount > 0 ? APPROACH_DURATION / lineCount : APPROACH_DURATION;
-      const lineIdx = lineCount > 0 ? Math.min(lineCount - 1, Math.floor(this.phaseTime / segLen)) : -1;
-      const localT = lineCount > 0 ? (this.phaseTime - lineIdx * segLen) / segLen : 0;
-      const subtitleVisible = lineIdx >= 0 && localT > 0.06 && localT < 0.92;
+      const arriveLine = storyLines[2] ?? storyLines[storyLines.length - 1] ?? '';
+      const subtitleVisible = u > 0.08 && u < 0.9 && arriveLine.length > 0;
 
       return {
         phase: 'approach',
@@ -250,10 +322,10 @@ export class ColdOpenSequence {
           z: walkEnd.z + fwdZ * 3.5 + rightZ * sway * 1.3,
         },
         roll: reducedMotion ? 0 : Math.sin(this.phaseTime * 1.8) * 0.014,
-        eyelidClose: clamp01(1 - u / 0.14),
-        letterbox: clamp01(u / 0.08),
+        eyelidClose: clamp01(1 - u / 0.18),
+        letterbox: 1,
         flash: 0,
-        subtitleText: lineIdx >= 0 ? storyLines[lineIdx] : '',
+        subtitleText: arriveLine,
         subtitleVisible,
         subtitleItalic: false,
         showMonster: false,

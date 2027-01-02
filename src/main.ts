@@ -70,6 +70,7 @@ import {
 import { WorldMapView, type WorldMapLabels } from './ui/WorldMap';
 import type { WorldMapState } from './ui/MapGeometry';
 import { ColdOpenSequence, computeBorderState } from './gameplay/ColdOpenAndBorder';
+import { IntroDiorama, INTRO_DIORAMA_ORIGIN } from './world/IntroDiorama';
 
 const queryParams = new URLSearchParams(location.search);
 const language = queryParams.get('lang') === 'en' ? 'en' : 'id';
@@ -951,6 +952,10 @@ const introWalkStart = worldFromLegacy('radio-station', 14.2, 0);
 const introWalkMid = worldFromLegacy('radio-station', 10.0, 0);
 const introWalkEnd = worldFromLegacy('radio-station', 5.6, 0);
 let introStaticTimer = 0;
+let introElapsed = 0;
+let introForestTimer = 0;
+let introPhoneDiedPlayed = false;
+let introDiorama: IntroDiorama | null = null;
 let borderStaticTimer = 0;
 let borderWhisperTimer = 0;
 
@@ -967,6 +972,10 @@ function resetIntroOverlays(): void {
 
 function finishColdOpenToGameplay(): void {
   resetIntroOverlays();
+  if (introDiorama) {
+    introDiorama.dispose();
+    introDiorama = null;
+  }
   player.teleport(new THREE.Vector3(initialSpawn.x, initialSpawn.y, initialSpawn.z), initialSpawn.yaw);
   view.setLook(initialSpawn.yaw, 0);
   if (!debugMonster) {
@@ -992,8 +1001,22 @@ const coldOpen = new ColdOpenSequence({
   walkEnd: { x: introWalkEnd.x, y: 1.6, z: introWalkEnd.z },
   wakeSpawn: { x: initialSpawn.x, y: initialSpawn.y, z: initialSpawn.z },
   wakeYaw: initialSpawn.yaw,
+  dioramaOrigin: INTRO_DIORAMA_ORIGIN,
   onPhaseChange: (phase) => {
-    if (phase === 'approach') {
+    if (phase === 'car') {
+      introSkip.hidden = false;
+      introElapsed = 0;
+      introStaticTimer = 0.65;
+      audio.playRadioStatic(0.14, 1.4);
+    } else if (phase === 'forestWalk') {
+      introSkip.hidden = false;
+      introForestTimer = 0;
+      introPhoneDiedPlayed = false;
+      introStaticTimer = 0.4;
+      audio.playRadioStatic(0.24, 1.0);
+      audio.playTone(940, 'radio', 0.08, 0.032);
+    } else if (phase === 'approach') {
+      introDiorama?.setVisible(false);
       introSkip.hidden = false;
       introStaticTimer = 0.6;
       audio.playRadioStatic(0.22, 1.0);
@@ -1346,6 +1369,9 @@ async function beginGame(continueSaved: boolean): Promise<void> {
   flashlight.visible = true;
   beam.setVisible(true);
   keys.clear();
+  if (!introDiorama) {
+    introDiorama = new IntroDiorama(scene);
+  }
   coldOpen.start();
 }
 
@@ -1769,8 +1795,30 @@ const loop = new GameLoop({
       return;
     }
     if (coldOpen.isActive) {
+      introElapsed += dt;
       coldOpen.update(dt);
-      if (coldOpen.currentPhase === 'approach') {
+      if (coldOpen.currentPhase === 'car') {
+        introStaticTimer -= dt;
+        if (introStaticTimer <= 0) {
+          introStaticTimer = 0.625;
+          // Subtle rain/fog bed + soft car hazard relay tick.
+          audio.playTone(170, 'environment', 0.03, 0.018);
+          audio.playRadioStatic(0.1, 0.45);
+        }
+      } else if (coldOpen.currentPhase === 'forestWalk') {
+        introForestTimer += dt;
+        introStaticTimer -= dt;
+        if (introStaticTimer <= 0) {
+          introStaticTimer = 0.92;
+          audio.playRadioStatic(0.22, 0.55);
+          audio.playTone(940, 'radio', 0.06, 0.026);
+        }
+        if (!introPhoneDiedPlayed && introForestTimer >= 3.25) {
+          introPhoneDiedPlayed = true;
+          audio.playTone(520, 'radio', 0.14, 0.035);
+          audio.playTone(260, 'radio', 0.28, 0.028);
+        }
+      } else if (coldOpen.currentPhase === 'approach') {
         introStaticTimer -= dt;
         if (introStaticTimer <= 0) {
           introStaticTimer = 2.0;
@@ -2000,6 +2048,7 @@ const loop = new GameLoop({
       camera.position.set(frame.cameraPos.x, frame.cameraPos.y, frame.cameraPos.z);
       camera.lookAt(frame.lookAt.x, frame.lookAt.y, frame.lookAt.z);
       camera.rotation.z += frame.roll;
+      introDiorama?.update(dt, introElapsed, frame.phase, frame.cameraPos, frame.lookAt, reducedMotion);
       ghost.visible = frame.showMonster;
       if (frame.showMonster) {
         ghost.position.set(frame.monsterPos.x, frame.monsterPos.y, frame.monsterPos.z);
