@@ -230,24 +230,60 @@ function tuneNightReadableMaterial(
   mat.needsUpdate = true;
 }
 
-function wrapNormalizedPrototype(raw: THREE.Object3D): THREE.Group {
+/**
+ * Wraps a raw tree prototype, preserving root coordinate-system rotation (e.g.
+ * ColladaLoader's `scene.rotation.x = -Math.PI / 2` for Z_UP assets), verifying
+ * upright orientation via Box3, normalizing to unit height, and seating min.y at 0.
+ */
+export function wrapNormalizedTreePrototype(
+  raw: THREE.Object3D,
+  parentRotation?: THREE.Euler,
+): THREE.Group {
   const clone = raw.clone(true);
-  normalizeObjectToGround(clone, { targetHeight: 1, groundY: 0 });
+  clone.position.set(0, 0, 0);
+
+  const orientPivot = new THREE.Group();
+  orientPivot.name = `${raw.name || 'tree'}-orient`;
+  orientPivot.add(clone);
+
+  if (
+    parentRotation
+    && (
+      Math.abs(parentRotation.x) > 1e-4
+      || Math.abs(parentRotation.y) > 1e-4
+      || Math.abs(parentRotation.z) > 1e-4
+    )
+  ) {
+    orientPivot.rotation.copy(parentRotation);
+  }
+  orientPivot.updateMatrixWorld(true);
+
+  const orientedBox = new THREE.Box3().setFromObject(orientPivot);
+  const orientedSize = new THREE.Vector3();
+  orientedBox.getSize(orientedSize);
+  if (orientedSize.z > orientedSize.y && orientedSize.z > orientedSize.x) {
+    orientPivot.rotation.x -= Math.PI / 2;
+    orientPivot.updateMatrixWorld(true);
+  }
+
+  normalizeObjectToGround(orientPivot, { targetHeight: 1, groundY: 0 });
+
   const wrapper = new THREE.Group();
   wrapper.name = raw.name || 'tree-prototype';
-  wrapper.add(clone);
+  wrapper.add(orientPivot);
   return wrapper;
 }
 
-function extractTreePrototypes(daeScene: THREE.Object3D): THREE.Object3D[] {
+export function extractTreePrototypes(daeScene: THREE.Object3D): THREE.Object3D[] {
   const prototypes: THREE.Object3D[] = [];
   daeScene.updateMatrixWorld(true);
+  const rootRotation = daeScene.rotation;
 
   const collect = (node: THREE.Object3D): void => {
     for (const child of node.children) {
       const lowerName = child.name.toLowerCase();
       if (lowerName.startsWith('tree')) {
-        const wrapper = wrapNormalizedPrototype(child);
+        const wrapper = wrapNormalizedTreePrototype(child, rootRotation);
         const seen = new Set<THREE.Material>();
         wrapper.traverse((desc) => {
           if (!(desc instanceof THREE.Mesh)) return;
@@ -271,7 +307,7 @@ function extractTreePrototypes(daeScene: THREE.Object3D): THREE.Object3D[] {
 
   collect(daeScene);
   if (prototypes.length === 0) {
-    prototypes.push(wrapNormalizedPrototype(daeScene));
+    prototypes.push(wrapNormalizedTreePrototype(daeScene, rootRotation));
   }
   return prototypes;
 }
@@ -331,8 +367,14 @@ export function loadExternalWorldAssets(
         const tree = proto.clone(true);
         tree.name = `exterior-tree-${index}`;
         tree.scale.setScalar(placement.targetHeight);
-        tree.position.set(placement.x, TERRAIN_BASE_Y, placement.z);
         tree.rotation.y = placement.rotationY;
+        tree.position.set(placement.x, TERRAIN_BASE_Y, placement.z);
+        tree.updateMatrixWorld(true);
+        const placedBox = new THREE.Box3().setFromObject(tree);
+        if (Number.isFinite(placedBox.min.y)) {
+          tree.position.y += TERRAIN_BASE_Y - placedBox.min.y;
+          tree.updateMatrixWorld(true);
+        }
         treeGroup.add(tree);
       }
 

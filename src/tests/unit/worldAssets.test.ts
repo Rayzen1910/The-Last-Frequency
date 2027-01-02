@@ -5,10 +5,12 @@ import {
   ABANDONED_HOUSE_PLACEMENT,
   EXTERIOR_TREE_PLACEMENTS,
   TERRAIN_BASE_Y,
+  extractTreePrototypes,
   isPointClearOfBuildings,
   isPointClearOfRoads,
   loadExternalWorldAssets,
   normalizeObjectToGround,
+  wrapNormalizedTreePrototype,
 } from '../../render/WorldAssets';
 
 describe('WorldAssets', () => {
@@ -70,5 +72,44 @@ describe('WorldAssets', () => {
     const scene = new THREE.Scene();
     expect(() => loadExternalWorldAssets(scene, { autoLoad: false })).not.toThrow();
     expect(scene.children.length).toBe(0);
+  });
+
+  it('preserves ColladaLoader Z_UP root rotation so extracted trees stand upright and grounded', () => {
+    const daeScene = new THREE.Group();
+    daeScene.rotation.set(-Math.PI / 2, 0, 0);
+
+    // Z-up tree geometry: height along Z (8), canopy along X/Y (2)
+    const rawTree = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 8));
+    rawTree.name = 'Tree_0';
+    rawTree.position.set(18.1, 2.4, 4.04); // displaced in source scene
+    daeScene.add(rawTree);
+
+    const [proto] = extractTreePrototypes(daeScene);
+    expect(proto).toBeDefined();
+    proto!.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(proto!);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    expect(size.y).toBeCloseTo(1, 4);
+    expect(size.y).toBeGreaterThan(size.x);
+    expect(size.y).toBeGreaterThan(size.z);
+    expect(box.min.y).toBeCloseTo(0, 4);
+  });
+
+  it('auto-rotates Z-up tree meshes upright even when parent rotation is identity', () => {
+    const rawTree = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 6));
+    rawTree.name = 'Tree_ZUp';
+
+    const proto = wrapNormalizedTreePrototype(rawTree);
+    const box = new THREE.Box3().setFromObject(proto);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    expect(size.y).toBeCloseTo(1, 4);
+    expect(size.y).toBeGreaterThan(size.x);
+    expect(size.y).toBeGreaterThan(size.z);
+    expect(box.min.y).toBeCloseTo(0, 4);
   });
 });
