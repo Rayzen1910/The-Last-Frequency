@@ -8,7 +8,9 @@ import {
   WORLD_VEGETATION,
   type WorldBuilding,
   type WorldPoint,
+  worldFromLocal,
 } from './AreaLayout';
+import { WORLD_BORDER_HARD_MARGIN } from '../gameplay/ColdOpenAndBorder';
 
 import {
   createProceduralPBRMaps,
@@ -16,9 +18,20 @@ import {
 } from '../render/ProceduralTextures';
 import type { WindSwayController } from '../render/WindSway';
 import { computeCableSwayMask } from '../render/windSwayConfig';
-import { worldFromLocal } from './AreaLayout';
 
 const collisionMeshes: THREE.Mesh[] = [];
+const worldStreetlamps: Array<{ readonly light: THREE.PointLight; readonly bulb: THREE.Mesh; readonly baseIntensity: number; readonly phase: number }> = [];
+
+export interface WorldStreetlamp {
+  readonly light: THREE.PointLight;
+  readonly bulb: THREE.Mesh;
+  readonly baseIntensity: number;
+  readonly phase: number;
+}
+
+export function getWorldStreetlamps(): readonly WorldStreetlamp[] {
+  return worldStreetlamps;
+}
 
 interface WorldPBRPalette {
   readonly concrete: SurfaceMaps;
@@ -27,9 +40,17 @@ interface WorldPBRPalette {
   readonly rust: SurfaceMaps;
   readonly roofTile: SurfaceMaps;
   readonly roofMetal: SurfaceMaps;
+  readonly grass: SurfaceMaps;
+  readonly dirt: SurfaceMaps;
 }
 
 export const TERRAIN_BASE_Y = -0.11;
+export const TERRAIN_INNER_MARGIN = 22;
+export const TERRAIN_SKIRT_SPAN = 96;
+export const TERRAIN_GRASS_COLOR = 0x3f4a3c;
+export const TERRAIN_DIRT_COLOR = 0x4c4135;
+export const STREETLAMP_AMBER_COLOR = 0xc8a858;
+export const WORLD_BORDER_WALL_INSET = Math.max(0.5, WORLD_BORDER_HARD_MARGIN - 0.2);
 
 export function getTerrainHeightAt(x: number, z: number): number {
   const variation = (Math.sin(x * 0.17) * Math.cos(z * 0.13) + Math.sin((x + z) * 0.07)) * 0.018;
@@ -47,6 +68,8 @@ function getWorldPBRPalette(): WorldPBRPalette {
       rust: createProceduralPBRMaps('rust', { seed: 404 }),
       roofTile: createProceduralPBRMaps('tile', { seed: 505, repeat: [1, 1] }),
       roofMetal: createProceduralPBRMaps('rust', { seed: 606, repeat: [1, 1] }),
+      grass: createProceduralPBRMaps('grass', { seed: 707, repeat: [1, 1] }),
+      dirt: createProceduralPBRMaps('dirt', { seed: 808, repeat: [1, 1] }),
     };
   }
   return cachedWorldPBR;
@@ -65,9 +88,23 @@ function makePBRMaterial(color: number, maps: SurfaceMaps): THREE.MeshStandardMa
   });
 }
 
-function createRoad(roadId: string, width: number, points: readonly WorldPoint[]): THREE.Mesh {
+function makeGroundMaterial(color: number, maps: SurfaceMaps, roughness: number): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    map: maps.color,
+    normalMap: maps.normal,
+    normalScale: maps.normalScale,
+    roughnessMap: maps.roughness,
+    roughness,
+    metalness: 0.0,
+  });
+}
+
+function createRoad(roadId: string, width: number, points: readonly WorldPoint[], dirtMaps: SurfaceMaps): THREE.Mesh {
   const vertices: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
+  let runningDist = 0;
   for (let index = 0; index < points.length - 1; index += 1) {
     const start = points[index];
     const end = points[index + 1];
@@ -79,22 +116,36 @@ function createRoad(roadId: string, width: number, points: readonly WorldPoint[]
     const offsetX = -dz / length * width / 2;
     const offsetZ = dx / length * width / 2;
     const base = vertices.length / 3;
+    const sLeftX = start.x + offsetX;
+    const sLeftZ = start.z + offsetZ;
+    const sRightX = start.x - offsetX;
+    const sRightZ = start.z - offsetZ;
+    const eLeftX = end.x + offsetX;
+    const eLeftZ = end.z + offsetZ;
+    const eRightX = end.x - offsetX;
+    const eRightZ = end.z - offsetZ;
+    const lift = 0.048;
     vertices.push(
-      start.x + offsetX, -0.025, start.z + offsetZ,
-      start.x - offsetX, -0.025, start.z - offsetZ,
-      end.x + offsetX, -0.025, end.z + offsetZ,
-      end.x - offsetX, -0.025, end.z - offsetZ,
+      sLeftX, getTerrainHeightAt(sLeftX, sLeftZ) + lift, sLeftZ,
+      sRightX, getTerrainHeightAt(sRightX, sRightZ) + lift, sRightZ,
+      eLeftX, getTerrainHeightAt(eLeftX, eLeftZ) + lift, eLeftZ,
+      eRightX, getTerrainHeightAt(eRightX, eRightZ) + lift, eRightZ,
     );
+    const v0 = runningDist / 3.2;
+    runningDist += length;
+    const v1 = runningDist / 3.2;
+    const uSpan = Math.max(0.5, width / 2.6);
+    uvs.push(0, v0, uSpan, v0, 0, v1, uSpan, v1);
     indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(
-    geometry,
-    new THREE.MeshStandardMaterial({ color: 0x454239, roughness: 1, side: THREE.DoubleSide }),
-  );
+  const roadMaterial = makeGroundMaterial(TERRAIN_DIRT_COLOR, dirtMaps, 0.92);
+  roadMaterial.side = THREE.DoubleSide;
+  const mesh = new THREE.Mesh(geometry, roadMaterial);
   mesh.name = `road-${roadId}`;
   mesh.receiveShadow = true;
   collisionMeshes.push(mesh);
@@ -272,9 +323,10 @@ function createForest(scene: THREE.Scene, pbr: WorldPBRPalette, windSway?: WindS
   windSway?.applyCanopySway(crownMaterial);
 
   for (const [index, point] of WORLD_VEGETATION.entries()) {
+    const groundY = getTerrainHeightAt(point.x, point.z);
     const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
     trunk.name = `forest-tree-${index}`;
-    trunk.position.set(point.x, 1.02, point.z);
+    trunk.position.set(point.x, groundY + 1.02, point.z);
     trunk.castShadow = true;
     trunk.receiveShadow = true;
     scene.add(trunk);
@@ -291,7 +343,7 @@ function createForest(scene: THREE.Scene, pbr: WorldPBRPalette, windSway?: WindS
       leaf.castShadow = true;
       canopy.add(leaf);
     }
-    canopy.position.set(point.x, 2.5, point.z);
+    canopy.position.set(point.x, groundY + 2.5, point.z);
     scene.add(canopy);
   }
 
@@ -299,7 +351,11 @@ function createForest(scene: THREE.Scene, pbr: WorldPBRPalette, windSway?: WindS
   if (!towerLocation) throw new Error('The forest watchtower must have a world location.');
   const tower = new THREE.Group();
   tower.name = 'forest-watchtower';
-  tower.position.set(towerLocation.position.x, 0, towerLocation.position.z);
+  tower.position.set(
+    towerLocation.position.x,
+    getTerrainHeightAt(towerLocation.position.x, towerLocation.position.z),
+    towerLocation.position.z,
+  );
   const towerWood = makePBRMaterial(0x7c664e, pbr.wood);
   const towerMetal = makePBRMaterial(0x5f655d, pbr.rust);
   for (const x of [-1.25, 1.25]) {
@@ -338,7 +394,11 @@ function createForest(scene: THREE.Scene, pbr: WorldPBRPalette, windSway?: WindS
   if (!campsiteLocation) throw new Error('The forest campsite must have a world location.');
   const campsite = new THREE.Group();
   campsite.name = 'forest-campsite';
-  campsite.position.set(campsiteLocation.position.x, 0, campsiteLocation.position.z);
+  campsite.position.set(
+    campsiteLocation.position.x,
+    getTerrainHeightAt(campsiteLocation.position.x, campsiteLocation.position.z),
+    campsiteLocation.position.z,
+  );
   const tent = new THREE.Mesh(
     new THREE.ConeGeometry(1.6, 2.1, 4, 1),
     new THREE.MeshStandardMaterial({ color: 0x554d3c, roughness: 1, flatShading: true }),
@@ -459,34 +519,307 @@ function createVillageCables(scene: THREE.Scene, windSway?: WindSwayController):
   scene.add(cableGroup);
 }
 
-export function buildWorld(scene: THREE.Scene, windSway?: WindSwayController): readonly THREE.Mesh[] {
-  collisionMeshes.length = 0;
-  const width = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
-  const depth = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
-  const terrainGeometry = new THREE.PlaneGeometry(width, depth, 48, 36);
-  terrainGeometry.rotateX(-Math.PI / 2);
-  const positions = terrainGeometry.getAttribute('position');
+function createTerrainPatch(
+  name: string,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+  segX: number,
+  segZ: number,
+  material: THREE.Material,
+  uvScale: number,
+): THREE.Mesh {
+  const width = maxX - minX;
+  const depth = maxZ - minZ;
+  const centerX = (minX + maxX) / 2;
+  const centerZ = (minZ + maxZ) / 2;
+  const geometry = new THREE.PlaneGeometry(width, depth, segX, segZ);
+  geometry.rotateX(-Math.PI / 2);
+  const positions = geometry.getAttribute('position');
+  const uvs = geometry.getAttribute('uv');
   for (let index = 0; index < positions.count; index += 1) {
-    const x = positions.getX(index) + (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2;
-    const z = positions.getZ(index) + (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) / 2;
-    positions.setY(index, getTerrainHeightAt(x, z));
+    const wx = positions.getX(index) + centerX;
+    const wz = positions.getZ(index) + centerZ;
+    positions.setY(index, getTerrainHeightAt(wx, wz));
+    uvs.setXY(index, wx / uvScale, wz / uvScale);
   }
   positions.needsUpdate = true;
-  terrainGeometry.computeVertexNormals();
-  const terrain = new THREE.Mesh(
-    terrainGeometry,
-    new THREE.MeshStandardMaterial({ color: 0x424a3e, roughness: 1, metalness: 0 }),
+  uvs.needsUpdate = true;
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = name;
+  mesh.position.set(centerX, 0, centerZ);
+  return mesh;
+}
+
+function createPerimeterWalls(scene: THREE.Scene): void {
+  const wallHeight = 12;
+  const wallThickness = 1.0;
+  const wallY = 4.0;
+  const minX = WORLD_BOUNDS.minX + WORLD_BORDER_WALL_INSET;
+  const maxX = WORLD_BOUNDS.maxX - WORLD_BORDER_WALL_INSET;
+  const minZ = WORLD_BOUNDS.minZ + WORLD_BORDER_WALL_INSET;
+  const maxZ = WORLD_BOUNDS.maxZ - WORLD_BORDER_WALL_INSET;
+  const spanX = maxX - minX + wallThickness * 2;
+  const spanZ = maxZ - minZ + wallThickness * 2;
+  const centerX = (minX + maxX) / 2;
+  const centerZ = (minZ + maxZ) / 2;
+  const material = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+
+  const defs: readonly (readonly [string, number, number, number, number])[] = [
+    ['world-border-wall-west', wallThickness, spanZ, minX - wallThickness / 2, centerZ],
+    ['world-border-wall-east', wallThickness, spanZ, maxX + wallThickness / 2, centerZ],
+    ['world-border-wall-north', spanX, wallThickness, centerX, minZ - wallThickness / 2],
+    ['world-border-wall-south', spanX, wallThickness, centerX, maxZ + wallThickness / 2],
+  ];
+
+  for (const [name, width, depth, x, z] of defs) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(width, wallHeight, depth), material);
+    wall.name = name;
+    wall.position.set(x, wallY, z);
+    wall.visible = false;
+    scene.add(wall);
+    collisionMeshes.push(wall);
+  }
+}
+
+function createVillageDressing(scene: THREE.Scene, pbr: WorldPBRPalette, windSway?: WindSwayController): void {
+  const dressingGroup = new THREE.Group();
+  dressingGroup.name = 'village-rural-dressing';
+
+  const woodMaterial = makePBRMaterial(0x5b4a3a, pbr.wood);
+  const poleMaterial = makePBRMaterial(0x4b3f33, pbr.wood);
+  const rockMaterial = new THREE.MeshStandardMaterial({
+    color: 0x4b4c47,
+    roughness: 0.94,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const cableMaterial = new THREE.MeshStandardMaterial({
+    color: 0x16191b,
+    roughness: 0.9,
+    metalness: 0.12,
+  });
+  windSway?.applyCableSway(cableMaterial);
+
+  // 1. Rural wooden fence runs along village yards & station road edge (sightlines kept open)
+  const fenceRuns: readonly (readonly [WorldPoint, WorldPoint])[] = [
+    [worldFromLocal('village', -13.5, -13.5), worldFromLocal('village', -13.5, -4.5)],
+    [worldFromLocal('village', -13.5, 4.5), worldFromLocal('village', -13.5, 13.5)],
+    [worldFromLocal('village', 12.8, -13.5), worldFromLocal('village', 12.8, -5.0)],
+    [worldFromLocal('village', -7.0, 13.8), worldFromLocal('village', 4.5, 13.8)],
+    [{ x: -16.5, z: -7.5 }, { x: -24.5, z: -12.8 }],
+  ];
+  const postGeo = new THREE.BoxGeometry(0.11, 1.05, 0.11);
+  const railGeo = new THREE.BoxGeometry(1, 0.08, 0.06);
+  for (const [runIdx, [a, b]] of fenceRuns.entries()) {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const dist = Math.hypot(dx, dz);
+    const angle = Math.atan2(dx, dz);
+    const postCount = Math.max(2, Math.floor(dist / 2.2) + 1);
+    for (let i = 0; i < postCount; i += 1) {
+      const t = i / (postCount - 1);
+      const px = a.x + dx * t;
+      const pz = a.z + dz * t;
+      const post = new THREE.Mesh(postGeo, woodMaterial);
+      post.name = `village-fence-post-${runIdx}-${i}`;
+      post.position.set(px, getTerrainHeightAt(px, pz) + 0.5, pz);
+      post.rotation.y = angle;
+      post.rotation.z = Math.sin(runIdx * 3.1 + i * 1.7) * 0.04;
+      post.castShadow = true;
+      post.receiveShadow = true;
+      dressingGroup.add(post);
+    }
+    const midX = (a.x + b.x) / 2;
+    const midZ = (a.z + b.z) / 2;
+    const midY = getTerrainHeightAt(midX, midZ);
+    for (const railY of [0.36, 0.72]) {
+      const rail = new THREE.Mesh(railGeo, woodMaterial);
+      rail.name = `village-fence-rail-${runIdx}-${railY}`;
+      rail.scale.set(dist, 1, 1);
+      rail.position.set(midX, midY + railY, midZ);
+      rail.rotation.y = angle + Math.PI / 2;
+      rail.castShadow = true;
+      dressingGroup.add(rail);
+    }
+  }
+
+  // 2. Crooked wooden utility poles with sagging power cables along the main road
+  const poleCoords: readonly WorldPoint[] = [
+    { x: -13.5, z: -5.2 },
+    { x: -23.5, z: -11.4 },
+    { x: -33.2, z: -17.6 },
+    worldFromLocal('village', -12.6, -2.2),
+    worldFromLocal('forest', -11.5, 4.0),
+  ];
+  const poleGeo = new THREE.CylinderGeometry(0.085, 0.125, 5.4, 7);
+  const armGeo = new THREE.BoxGeometry(1.15, 0.09, 0.09);
+  const poleTops: THREE.Vector3[] = [];
+  for (const [idx, pt] of poleCoords.entries()) {
+    const gy = getTerrainHeightAt(pt.x, pt.z);
+    const poleGroup = new THREE.Group();
+    poleGroup.name = `utility-pole-${idx}`;
+    poleGroup.position.set(pt.x, gy, pt.z);
+    const leanX = Math.sin(idx * 2.1 + 0.5) * 0.055;
+    const leanZ = Math.cos(idx * 1.7 + 0.2) * 0.045;
+    poleGroup.rotation.set(leanX, idx * 0.65, leanZ);
+
+    const mast = new THREE.Mesh(poleGeo, poleMaterial);
+    mast.position.y = 2.65;
+    mast.castShadow = true;
+    poleGroup.add(mast);
+
+    const crossArm = new THREE.Mesh(armGeo, poleMaterial);
+    crossArm.position.y = 5.0;
+    poleGroup.add(crossArm);
+
+    dressingGroup.add(poleGroup);
+    poleTops.push(new THREE.Vector3(pt.x, gy + 4.95, pt.z));
+  }
+  for (let i = 0; i < poleTops.length - 1; i += 1) {
+    const start = poleTops[i]!;
+    const end = poleTops[i + 1]!;
+    const dist = start.distanceTo(end);
+    if (dist > 30) continue;
+    const mid = start.clone().lerp(end, 0.5);
+    mid.y -= Math.min(1.4, 0.35 + dist * 0.05);
+    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+    const cableGeo = new THREE.TubeGeometry(curve, 12, 0.022, 4, false);
+    const uvAttr = cableGeo.getAttribute('uv');
+    const pinData = new Float32Array(uvAttr.count);
+    for (let v = 0; v < uvAttr.count; v += 1) {
+      pinData[v] = computeCableSwayMask(uvAttr.getX(v));
+    }
+    cableGeo.setAttribute('aCablePin', new THREE.BufferAttribute(pinData, 1));
+    const cable = new THREE.Mesh(cableGeo, cableMaterial);
+    cable.name = `utility-pole-cable-${i}`;
+    dressingGroup.add(cable);
+  }
+
+  // 3. Sparse flickering warm amber (#C8A858) streetlamps along key village/road transitions
+  const lampPositions: readonly WorldPoint[] = [
+    { x: -16.8, z: -0.4 },
+    { x: -29.2, z: -10.8 },
+    worldFromLocal('village', -2.8, 3.2),
+    worldFromLocal('village', -11.8, 1.8),
+  ];
+  const lampArmGeo = new THREE.BoxGeometry(0.95, 0.07, 0.07);
+  const lampHeadGeo = new THREE.BoxGeometry(0.28, 0.09, 0.18);
+  const lampBulbGeo = new THREE.BoxGeometry(0.2, 0.06, 0.12);
+  for (const [idx, pt] of lampPositions.entries()) {
+    const gy = getTerrainHeightAt(pt.x, pt.z);
+    const lampGroup = new THREE.Group();
+    lampGroup.name = `village-streetlamp-${idx}`;
+    lampGroup.position.set(pt.x, gy, pt.z);
+
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.095, 3.9, 7), poleMaterial);
+    post.position.y = 1.95;
+    post.castShadow = true;
+    lampGroup.add(post);
+
+    const arm = new THREE.Mesh(lampArmGeo, poleMaterial);
+    arm.position.set(0.42, 3.82, 0);
+    lampGroup.add(arm);
+
+    const head = new THREE.Mesh(lampHeadGeo, new THREE.MeshStandardMaterial({ color: 0x262928, roughness: 0.75, metalness: 0.4 }));
+    head.position.set(0.78, 3.76, 0);
+    lampGroup.add(head);
+
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: STREETLAMP_AMBER_COLOR,
+      emissive: STREETLAMP_AMBER_COLOR,
+      emissiveIntensity: 1.1,
+      roughness: 0.4,
+      metalness: 0.0,
+    });
+    const bulb = new THREE.Mesh(lampBulbGeo, bulbMat);
+    bulb.position.set(0.78, 3.7, 0);
+    lampGroup.add(bulb);
+
+    const light = new THREE.PointLight(STREETLAMP_AMBER_COLOR, 7.5, 16, 1.8);
+    light.position.set(0.78, 3.45, 0);
+    lampGroup.add(light);
+
+    dressingGroup.add(lampGroup);
+    worldStreetlamps.push({ light, bulb, baseIntensity: 7.5, phase: idx * 2.13 });
+  }
+
+  // 4. Grounded mossy rocks near forest edge and roadsides
+  const rockCoords: readonly (readonly [number, number, number])[] = [
+    [-19, -5.5, 0.42], [-27, -14.5, 0.56], [-32, -23.5, 0.36],
+    [-49, -28, 0.52], [-57, -38, 0.64], [-63, -49, 0.48],
+    [-42, -52, 0.45], [-38, -60, 0.58], [-67, -61, 0.62],
+    [-14, 7.5, 0.38], [-22, 4.2, 0.46], [-52, -4, 0.5],
+  ];
+  const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+  for (const [idx, [rx, rz, scale]] of rockCoords.entries()) {
+    const rock = new THREE.Mesh(rockGeo, rockMaterial);
+    rock.name = `world-rock-${idx}`;
+    rock.scale.set(scale * 1.25, scale * 0.68, scale);
+    rock.rotation.set(idx * 0.7, idx * 1.3, idx * 0.4);
+    rock.position.set(rx, getTerrainHeightAt(rx, rz) + scale * 0.24, rz);
+    rock.receiveShadow = true;
+    dressingGroup.add(rock);
+  }
+
+  scene.add(dressingGroup);
+}
+
+export function buildWorld(scene: THREE.Scene, windSway?: WindSwayController): readonly THREE.Mesh[] {
+  collisionMeshes.length = 0;
+  worldStreetlamps.length = 0;
+  const pbr = getWorldPBRPalette();
+
+  const innerMinX = WORLD_BOUNDS.minX - TERRAIN_INNER_MARGIN;
+  const innerMaxX = WORLD_BOUNDS.maxX + TERRAIN_INNER_MARGIN;
+  const innerMinZ = WORLD_BOUNDS.minZ - TERRAIN_INNER_MARGIN;
+  const innerMaxZ = WORLD_BOUNDS.maxZ + TERRAIN_INNER_MARGIN;
+
+  const terrainMaterial = makeGroundMaterial(TERRAIN_GRASS_COLOR, pbr.grass, 0.94);
+  const terrain = createTerrainPatch(
+    'world-terrain',
+    innerMinX,
+    innerMaxX,
+    innerMinZ,
+    innerMaxZ,
+    64,
+    48,
+    terrainMaterial,
+    6.5,
   );
-  terrain.name = 'world-terrain';
   terrain.receiveShadow = true;
   scene.add(terrain);
   collisionMeshes.push(terrain);
 
-  const pbr = getWorldPBRPalette();
-  for (const road of WORLD_ROADS) scene.add(createRoad(road.id, road.width, road.points));
+  // Outer horizon skirt extending into midnight fog using identical height formula (zero void edges).
+  const outerMinX = innerMinX - TERRAIN_SKIRT_SPAN;
+  const outerMaxX = innerMaxX + TERRAIN_SKIRT_SPAN;
+  const outerMinZ = innerMinZ - TERRAIN_SKIRT_SPAN;
+  const outerMaxZ = innerMaxZ + TERRAIN_SKIRT_SPAN;
+  const skirts = [
+    createTerrainPatch('horizon-skirt-north', outerMinX, outerMaxX, outerMinZ, innerMinZ, 32, 12, terrainMaterial, 6.5),
+    createTerrainPatch('horizon-skirt-south', outerMinX, outerMaxX, innerMaxZ, outerMaxZ, 32, 12, terrainMaterial, 6.5),
+    createTerrainPatch('horizon-skirt-west', outerMinX, innerMinX, innerMinZ, innerMaxZ, 12, 24, terrainMaterial, 6.5),
+    createTerrainPatch('horizon-skirt-east', innerMaxX, outerMaxX, innerMinZ, innerMaxZ, 12, 24, terrainMaterial, 6.5),
+  ];
+  for (const skirt of skirts) {
+    skirt.receiveShadow = false;
+    skirt.castShadow = false;
+    scene.add(skirt);
+  }
+
+  createPerimeterWalls(scene);
+  for (const road of WORLD_ROADS) scene.add(createRoad(road.id, road.width, road.points, pbr.dirt));
   for (const building of WORLD_BUILDINGS) scene.add(createBuilding(building, pbr));
   createForest(scene, pbr, windSway);
   createVillageBushes(scene, windSway);
   createVillageCables(scene, windSway);
+  createVillageDressing(scene, pbr, windSway);
   return [...collisionMeshes];
 }

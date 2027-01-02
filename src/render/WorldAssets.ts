@@ -135,6 +135,38 @@ function buildExteriorTreePlacements(): readonly TreePlacement[] {
     { point: worldFromLocal('forest', -18, 6), height: 7.7, variant: 4, rot: 2.2 },
     { point: worldFromLocal('forest', 17, -14), height: 7.3, variant: 6, rot: 3.8 },
     { point: worldFromLocal('forest', 17, 12), height: 8.1, variant: 7, rot: 5.0 },
+    // Denser Forbidden Forest perimeter clusters framing trails & outer horizon
+    { point: worldFromLocal('forest', -20, -22), height: 8.6, variant: 0, rot: 1.4 },
+    { point: worldFromLocal('forest', -12, -23), height: 7.9, variant: 2, rot: 2.9 },
+    { point: worldFromLocal('forest', -3, -24), height: 8.8, variant: 4, rot: 0.3 },
+    { point: worldFromLocal('forest', 6, -23), height: 8.1, variant: 6, rot: 4.1 },
+    { point: worldFromLocal('forest', 15, -22), height: 8.4, variant: 1, rot: 5.4 },
+    { point: worldFromLocal('forest', -22, -4), height: 8.2, variant: 3, rot: 1.7 },
+    { point: worldFromLocal('forest', -21, 14), height: 7.8, variant: 5, rot: 3.5 },
+    { point: worldFromLocal('forest', -13, 21), height: 8.3, variant: 7, rot: 0.8 },
+    { point: worldFromLocal('forest', -3, 22), height: 7.6, variant: 0, rot: 2.6 },
+    { point: worldFromLocal('forest', 8, 21), height: 8.0, variant: 2, rot: 4.3 },
+    { point: worldFromLocal('forest', 18, 20), height: 8.5, variant: 4, rot: 5.2 },
+    // Outer corridor clusters between Radio Station, Desa Wanasetra, and Forest road
+    { point: { x: -16, z: 12 }, height: 7.3, variant: 1, rot: 1.1 },
+    { point: { x: -24, z: 10 }, height: 7.9, variant: 3, rot: 2.4 },
+    { point: { x: -34, z: 10 }, height: 8.1, variant: 5, rot: 3.9 },
+    { point: { x: -10, z: -22 }, height: 7.6, variant: 7, rot: 0.5 },
+    { point: { x: -22, z: -28 }, height: 8.4, variant: 2, rot: 1.8 },
+    { point: { x: -30, z: -42 }, height: 8.0, variant: 4, rot: 3.1 },
+    { point: { x: -18, z: -44 }, height: 8.5, variant: 6, rot: 4.8 },
+    { point: { x: -2, z: -44 }, height: 7.7, variant: 0, rot: 5.6 },
+    { point: { x: -20, z: -66 }, height: 8.6, variant: 3, rot: 0.9 },
+    { point: { x: -6, z: -67 }, height: 8.2, variant: 5, rot: 2.1 },
+    { point: { x: 8, z: -66 }, height: 7.9, variant: 7, rot: 3.4 },
+    { point: { x: 56, z: -66 }, height: 8.4, variant: 1, rot: 4.5 },
+    { point: { x: 58, z: -46 }, height: 8.0, variant: 2, rot: 1.6 },
+    { point: { x: 24, z: 8 }, height: 7.5, variant: 4, rot: 2.8 },
+    { point: { x: 32, z: -8 }, height: 7.8, variant: 6, rot: 4.0 },
+    { point: { x: 34, z: -24 }, height: 8.1, variant: 0, rot: 5.1 },
+    { point: { x: 22, z: -24 }, height: 7.4, variant: 3, rot: 0.7 },
+    { point: { x: 46, z: -18 }, height: 8.3, variant: 5, rot: 2.3 },
+    { point: { x: 54, z: -32 }, height: 8.5, variant: 7, rot: 3.7 },
   ];
 
   const houseExclusionRadius = 6.2;
@@ -217,8 +249,8 @@ function tuneNightReadableMaterial(
   mat.emissiveIntensity = emissiveIntensity;
 
   if (mat instanceof THREE.MeshStandardMaterial) {
-    mat.roughness = Math.max(mat.roughness, 0.82);
-    mat.metalness = Math.min(mat.metalness, 0.12);
+    mat.roughness = Math.max(mat.roughness, 0.88);
+    mat.metalness = 0.0;
   }
 
   if (isFoliage) {

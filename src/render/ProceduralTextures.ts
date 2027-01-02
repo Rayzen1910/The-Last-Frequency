@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type SurfaceType = 'plaster' | 'concrete' | 'tile' | 'wood' | 'rust';
+export type SurfaceType = 'plaster' | 'concrete' | 'tile' | 'wood' | 'rust' | 'grass' | 'dirt';
 
 export interface ProceduralPBRData {
   readonly size: number;
@@ -26,6 +26,8 @@ const DEFAULT_SURFACE_SEEDS: Record<SurfaceType, number> = {
   tile: 31,
   wood: 43,
   rust: 59,
+  grass: 73,
+  dirt: 89,
 };
 
 function clamp01(value: number): number {
@@ -299,6 +301,37 @@ export function generateProceduralPBRData(
         setPixel(albedo, idx, r, g, b);
         setPixel(roughness, idx, rough, rough, rough);
         setPixel(metalness, idx, metal, metal, metal);
+      } else if (surface === 'grass') {
+        normalStrength = 2.2;
+        const patch = periodicFbm(u, v, 4, 4, seed);
+        const tufts = periodicFbm(u, v, 16, 3, seed + 113);
+        const damp = periodicFbm(u, v, 2, 3, seed + 251);
+        // Subtle moss/olive variation near high value so material color (#3f4a3c) sets target albedo.
+        const shade = 0.78 + patch * 0.22 + (tufts - 0.5) * 0.14;
+        const r = clamp01(shade * (0.94 + (1 - damp) * 0.06));
+        const g = clamp01(shade * (1.02 + damp * 0.06));
+        const b = clamp01(shade * 0.9);
+        height[idx] = patch * 0.45 + tufts * 0.55;
+        const rough = clamp01(0.89 + (1 - damp) * 0.07);
+        setPixel(albedo, idx, r, g, b);
+        setPixel(roughness, idx, rough, rough, rough);
+        setPixel(metalness, idx, 0, 0, 0);
+      } else if (surface === 'dirt') {
+        normalStrength = 2.6;
+        const soil = periodicFbm(u, v, 4, 4, seed);
+        const grit = periodicFbm(u, v, 16, 3, seed + 149);
+        const pebbleField = periodicFbm(u, v, 8, 2, seed + 311);
+        const pebble = pebbleField > 0.72 ? (pebbleField - 0.72) / 0.28 : 0;
+        // Neutral-high variation so material color (#4c4135) sets target muted dirt albedo.
+        const shade = 0.76 + soil * 0.24 + (grit - 0.5) * 0.14 + pebble * 0.08;
+        const r = clamp01(shade * 1.03);
+        const g = clamp01(shade * 0.98);
+        const b = clamp01(shade * 0.9);
+        height[idx] = soil * 0.4 + grit * 0.4 + pebble * 0.35;
+        const rough = clamp01(0.9 + (1 - pebble) * 0.05 + (grit - 0.5) * 0.04);
+        setPixel(albedo, idx, r, g, b);
+        setPixel(roughness, idx, rough, rough, rough);
+        setPixel(metalness, idx, 0, 0, 0);
       } else {
         // rust: dark iron/steel mottled with rough, non-metallic corrosion patches
         normalStrength = 3.4;
@@ -377,6 +410,8 @@ const NORMAL_SCALES: Record<SurfaceType, readonly [number, number]> = {
   tile: [0.85, 0.85],
   wood: [0.75, 0.75],
   rust: [0.95, 0.95],
+  grass: [0.55, 0.55],
+  dirt: [0.65, 0.65],
 };
 
 /** Create Three.js DataTextures (color, normal, roughness, metalness) for a surface type. */

@@ -62,7 +62,7 @@ import { MapDiscovery } from './world/MapDiscovery';
 import { DynamicAABBList } from './world/DynamicAABBList';
 import { createListenerModel } from './render/ListenerModel';
 import { loadExternalWorldAssets } from './render/WorldAssets';
-import { buildWorld } from './world/WorldBuilder';
+import { buildWorld, getWorldStreetlamps, WORLD_BORDER_WALL_INSET } from './world/WorldBuilder';
 import {
   createProceduralPBRMaps,
   type SurfaceMaps,
@@ -127,7 +127,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x070b10);
+scene.background = new THREE.Color(0x060a0e);
 const nightFog = new NightHeightFog(scene, 'radio-station', getQualityConfig('medium').fogDensityScale);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 100);
 scene.add(camera);
@@ -162,6 +162,8 @@ const surfaces: Record<SurfaceType, SurfaceMaps> = {
   tile: createProceduralPBRMaps('tile', { seed: 31, maxAnisotropy }),
   wood: createProceduralPBRMaps('wood', { seed: 43, maxAnisotropy }),
   rust: createProceduralPBRMaps('rust', { seed: 59, maxAnisotropy }),
+  grass: createProceduralPBRMaps('grass', { seed: 73, maxAnisotropy }),
+  dirt: createProceduralPBRMaps('dirt', { seed: 89, maxAnisotropy }),
 };
 const windSway = new WindSwayController('radio-station');
 const statics: THREE.Mesh[] = [...buildWorld(scene, windSway)];
@@ -174,6 +176,8 @@ const SURFACE_TILE_SIZE: Record<SurfaceType, number> = {
   tile: 2.0,
   wood: 1.8,
   rust: 1.6,
+  grass: 6.5,
+  dirt: 3.2,
 };
 
 function applyWorldTiledBoxUVs(geometry: THREE.BoxGeometry, w: number, h: number, d: number, surface: SurfaceType): void {
@@ -389,8 +393,8 @@ const props = {
   answer: box(0.5, 0.8, 0.2, 102, 0.4, 11, 0x49372b, false, 'rust'),
 };
 
-scene.add(new THREE.HemisphereLight(0x253442, 0x1d2624, 0.92));
-scene.add(new THREE.AmbientLight(0x222f38, 0.28));
+scene.add(new THREE.HemisphereLight(0x2d4154, 0x2a3326, 1.08));
+scene.add(new THREE.AmbientLight(0x24313b, 0.3));
 const moonlight = new THREE.DirectionalLight(0x6e8599, 0.48);
 moonlight.position.set(-5, 8, 7);
 moonlight.castShadow = true;
@@ -2045,6 +2049,12 @@ const loop = new GameLoop({
       borderStaticTimer = 0;
       borderWhisperTimer = Math.max(0, borderWhisperTimer - dt);
     }
+    const borderClampMinX = WORLD_BOUNDS.minX + WORLD_BORDER_WALL_INSET + 0.35;
+    const borderClampMaxX = WORLD_BOUNDS.maxX - WORLD_BORDER_WALL_INSET - 0.35;
+    const borderClampMinZ = WORLD_BOUNDS.minZ + WORLD_BORDER_WALL_INSET + 0.35;
+    const borderClampMaxZ = WORLD_BOUNDS.maxZ - WORLD_BORDER_WALL_INSET - 0.35;
+    player.position.x = Math.max(borderClampMinX, Math.min(borderClampMaxX, player.position.x));
+    player.position.z = Math.max(borderClampMinZ, Math.min(borderClampMaxZ, player.position.z));
     const safeRoom = isSafeRoom();
     if (revealNearbyMapContent()) {
       mapView.refresh(worldMapState(), mapLabels);
@@ -2310,6 +2320,14 @@ const loop = new GameLoop({
       scene.fog.density += renderBorderState.intensity * 0.095;
     }
     borderVignette.style.opacity = String(renderBorderState.intensity * 0.88);
+    for (const lampEntry of getWorldStreetlamps()) {
+      const wave = Math.sin(clock * 7.3 + lampEntry.phase) * Math.sin(clock * 19.1 + lampEntry.phase * 0.7);
+      const flicker = reducedMotion ? 1 : wave > 0.82 ? 0.32 : 0.92 + Math.sin(clock * 2.1 + lampEntry.phase) * 0.08;
+      lampEntry.light.intensity = lampEntry.baseIntensity * flicker;
+      if (lampEntry.bulb.material instanceof THREE.MeshStandardMaterial) {
+        lampEntry.bulb.material.emissiveIntensity = 1.05 * flicker;
+      }
+    }
     const lowBatteryCut = !reducedMotion && Math.sin(clock * 3.1) > 0.995 ? 0.38 : 1;
     const listenerFlicker =
       !reducedMotion &&
