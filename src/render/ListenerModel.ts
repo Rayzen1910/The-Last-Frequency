@@ -19,9 +19,11 @@ export interface ListenerModel {
   update(delta: number): void;
 }
 
-export const LISTENER_DEFAULT_HEIGHT = 2.25;
-const BASE_EMISSIVE_INTENSITY = 0.24;
-const DANGER_EMISSIVE_BOOST = 0.28;
+export const LISTENER_DEFAULT_HEIGHT = 2.2;
+const BASE_EMISSIVE_INTENSITY = 0.34;
+const DANGER_EMISSIVE_BOOST = 0.32;
+const RIM_LIGHT_BASE_INTENSITY = 1.4;
+const RIM_LIGHT_DANGER_BOOST = 1.2;
 const FADE_DURATION = 0.25;
 const ONE_SHOT_FADE_IN = 0.14;
 const ONE_SHOT_FADE_OUT = 0.22;
@@ -199,9 +201,9 @@ function configureGauntScene(model: THREE.Object3D): THREE.MeshStandardMaterial[
         mat.emissiveMap = mat.map;
       }
 
-      mat.emissive = new THREE.Color(0x3a423e);
+      mat.emissive = new THREE.Color(0x4f5d57);
       mat.emissiveIntensity = BASE_EMISSIVE_INTENSITY;
-      mat.roughness = Math.max(mat.roughness, 0.85);
+      mat.roughness = Math.max(mat.roughness, 0.82);
       mat.metalness = Math.min(mat.metalness, 0.08);
       mat.needsUpdate = true;
       silhouetteMaterials.push(mat);
@@ -218,6 +220,12 @@ export function createListenerModel(options: ListenerModelOptions = {}): Listene
   const placeholder = createPlaceholderGroup();
   root.add(placeholder.group);
 
+  // Subtle silhouette rim light so Gaunt remains readable in deep darkness.
+  const rimLight = new THREE.PointLight(0x88b0a6, RIM_LIGHT_BASE_INTENSITY, 4.8, 2);
+  rimLight.name = 'Gaunt Rim Light';
+  rimLight.position.set(0, 1.55, 0.75);
+  root.add(rimLight);
+
   let loaded = false;
   let dangerIntensity = 0;
   let currentState: ListenerState = 'DORMANT';
@@ -232,6 +240,7 @@ export function createListenerModel(options: ListenerModelOptions = {}): Listene
   const applyDanger = (intensity: number) => {
     dangerIntensity = Math.max(0, Math.min(1, intensity));
     placeholder.setDanger(dangerIntensity);
+    rimLight.intensity = RIM_LIGHT_BASE_INTENSITY + dangerIntensity * RIM_LIGHT_DANGER_BOOST;
     const emissiveValue = BASE_EMISSIVE_INTENSITY + dangerIntensity * DANGER_EMISSIVE_BOOST;
     for (const mat of gauntMaterials) {
       mat.emissiveIntensity = emissiveValue;
@@ -286,7 +295,7 @@ export function createListenerModel(options: ListenerModelOptions = {}): Listene
       modelUrl,
       (gltf) => {
         const gauntScene = gltf.scene;
-        normalizeGauntTransform(gauntScene, targetHeight);
+        const normalized = normalizeGauntTransform(gauntScene, targetHeight);
         gauntMaterials = configureGauntScene(gauntScene);
 
         // Gaunt.glb faces +Z while Listener root convention in main.ts faces -Z.
@@ -296,6 +305,12 @@ export function createListenerModel(options: ListenerModelOptions = {}): Listene
         modelPivot.add(gauntScene);
 
         root.add(modelPivot);
+        root.updateMatrixWorld(true);
+        const worldBox = new THREE.Box3().setFromObject(gauntScene);
+        const computedSize = new THREE.Vector3();
+        worldBox.getSize(computedSize);
+        const worldPosition = new THREE.Vector3();
+        root.getWorldPosition(worldPosition);
         placeholder.group.visible = false;
         loaded = true;
 
@@ -304,6 +319,19 @@ export function createListenerModel(options: ListenerModelOptions = {}): Listene
         for (const clip of gltf.animations) {
           actions.set(clip.name, mixer.clipAction(clip));
         }
+
+        console.info('[ListenerModel] Loaded Gaunt.glb', {
+          url: modelUrl,
+          clips: clipNames,
+          worldPosition: {
+            x: Number(worldPosition.x.toFixed(3)),
+            y: Number(worldPosition.y.toFixed(3)),
+            z: Number(worldPosition.z.toFixed(3)),
+          },
+          computedHeight: Number(computedSize.y.toFixed(3)),
+          minY: Number(worldBox.min.y.toFixed(3)),
+          scale: Number(normalized.scale.toFixed(4)),
+        });
 
         mixer.addEventListener('finished', (event) => {
           if (activeOneShot && event.action === activeOneShot) {

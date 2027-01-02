@@ -70,7 +70,9 @@ import {
 import { WorldMapView, type WorldMapLabels } from './ui/WorldMap';
 import type { WorldMapState } from './ui/MapGeometry';
 
-const language = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'id';
+const queryParams = new URLSearchParams(location.search);
+const language = queryParams.get('lang') === 'en' ? 'en' : 'id';
+const debugMonster = queryParams.get('debugMonster') === '1';
 const t = STRINGS[language];
 type UiTextKey = {
   [Key in keyof typeof t]: typeof t[Key] extends string ? Key : never
@@ -137,6 +139,37 @@ const statics: THREE.Mesh[] = [...buildWorld(scene, windSway)];
 // Load external decorative 3D assets asynchronously so startup and static BVH stay responsive.
 loadExternalWorldAssets(scene);
 
+const SURFACE_TILE_SIZE: Record<SurfaceType, number> = {
+  plaster: 2.8,
+  concrete: 3.0,
+  tile: 2.0,
+  wood: 1.8,
+  rust: 1.6,
+};
+
+function applyWorldTiledBoxUVs(geometry: THREE.BoxGeometry, w: number, h: number, d: number, surface: SurfaceType): void {
+  const uv = geometry.getAttribute('uv');
+  if (!(uv instanceof THREE.BufferAttribute)) return;
+  // DataTexture repeat defaults to [2, 2], so divide by tileSize * 2 for exact world-meter tiling.
+  const denom = SURFACE_TILE_SIZE[surface] * 2;
+  const faceSpans: readonly (readonly [number, number])[] = [
+    [d / denom, h / denom], // +X
+    [d / denom, h / denom], // -X
+    [w / denom, d / denom], // +Y
+    [w / denom, d / denom], // -Y
+    [w / denom, h / denom], // +Z
+    [w / denom, h / denom], // -Z
+  ];
+  for (let face = 0; face < 6; face += 1) {
+    const [su, sv] = faceSpans[face]!;
+    const base = face * 4;
+    for (let i = 0; i < 4; i += 1) {
+      uv.setXY(base + i, uv.getX(base + i) * su, uv.getY(base + i) * sv);
+    }
+  }
+  uv.needsUpdate = true;
+}
+
 function box(
   w: number,
   h: number,
@@ -159,7 +192,9 @@ function box(
     roughness: 1,
     metalness: 1,
   });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  const geometry = new THREE.BoxGeometry(w, h, d);
+  applyWorldTiledBoxUVs(geometry, w, h, d, surface);
+  const mesh = new THREE.Mesh(geometry, material);
   const area = legacyAreaAt(x);
   const layout = AREA_LAYOUTS.find((entry) => entry.id === area);
   if (!layout) throw new Error(`Missing area layout for ${area}`);
@@ -180,8 +215,15 @@ box(0.4, 3, 13, 10, 1.5, -9.5, 0x8d9186, true, 'plaster');
 box(0.4, 3, 13, 10, 1.5, 9.5, 0x8d9186, true, 'plaster');
 box(0.4, 0.65, 6, 10, 2.675, 0, 0x8d9186, true, 'plaster');
 for (const z of [-16, 16]) box(20, 3, 0.4, 0, 1.5, z, 0x8d9186, true, 'plaster');
-// Non-solid interior ceiling so neon tubes sit flush under a roof instead of floating in the sky.
-box(20.4, 0.14, 32.4, 0, 3.05, 0, 0x626660, false, 'concrete');
+// Full enclosed ceiling overlapping walls so no sky gaps leak inside the starting station.
+box(20.8, 0.22, 32.8, 0, 3.08, 0, 0x5c605a, false, 'concrete');
+// Structural ceiling cross-beams and longitudinal girders.
+for (const beamZ of [-12, -8, -4, 0, 4, 8, 12]) {
+  box(19.6, 0.18, 0.28, 0, 2.88, beamZ, 0x3b403d, false, 'concrete');
+}
+for (const girderX of [-4.8, 4.8]) {
+  box(0.22, 0.16, 31.6, girderX, 2.89, 0, 0x343836, false, 'rust');
+}
 for (const x of [-6, 6]) box(8, 3, 0.4, x, 1.5, 8, 0x8e7e68, true, 'plaster');
 box(3, 2.2, 1, -4, 1.1, 0, 0x787368, true, 'concrete');
 box(1, 2.2, 4, 4, 1.1, -5, 0x787368, true, 'concrete');
@@ -205,16 +247,99 @@ for (const [x, z] of [[102, -7], [109, 7]] as const) {
 }
 const hideSpot = box(1.2, 1.9, 0.75, -7, 0.95, 2, 0x8a7462, true, 'wood');
 
-for (const x of [-9.72, 9.72]) {
-  box(0.12, 0.16, 31.2, x, 0.08, 0, 0x6a6155, false, 'wood');
-  box(0.06, 0.05, 29, x * 0.998, 2.45, 0, 0x4e5552, false, 'rust');
+// Perimeter baseboards (split around East doorway) and upper ceiling trim.
+box(0.12, 0.16, 31.2, -9.72, 0.08, 0, 0x5d5346, false, 'wood');
+box(0.08, 0.08, 31.2, -9.74, 2.93, 0, 0x474c49, false, 'rust');
+for (const sideZ of [-9.5, 9.5]) {
+  box(0.12, 0.16, 12.8, 9.72, 0.08, sideZ, 0x5d5346, false, 'wood');
 }
+box(0.08, 0.08, 31.2, 9.74, 2.93, 0, 0x474c49, false, 'rust');
 for (const z of [-15.72, 15.72]) {
-  box(19.3, 0.16, 0.12, 0, 0.08, z, 0x6a6155, false, 'wood');
-  box(18, 0.05, 0.06, 0, 2.45, z * 0.998, 0x4e5552, false, 'rust');
+  box(19.3, 0.16, 0.12, 0, 0.08, z, 0x5d5346, false, 'wood');
+  box(19.3, 0.08, 0.08, 0, 2.93, z * 0.998, 0x474c49, false, 'rust');
 }
+// Interior divider wall baseboards (both faces) and framed safe-room doorway.
+for (const x of [-6, 6]) {
+  box(7.9, 0.16, 0.08, x, 0.08, 7.77, 0x5d5346, false, 'wood');
+  box(7.9, 0.16, 0.08, x, 0.08, 8.23, 0x5d5346, false, 'wood');
+}
+for (const jambX of [-2.02, 2.02]) {
+  box(0.18, 2.52, 0.56, jambX, 1.26, 8, 0x4d4338, false, 'wood');
+}
+box(4.24, 0.18, 0.58, 0, 2.52, 8, 0x4d4338, false, 'wood');
+box(4.0, 0.44, 0.34, 0, 2.82, 8, 0x7a6e5d, false, 'plaster');
+// Framed East main exit doorway.
+for (const jambZ of [-3.02, 3.02]) {
+  box(0.56, 2.42, 0.18, 10, 1.21, jambZ, 0x4b4238, false, 'wood');
+}
+box(0.58, 0.18, 6.26, 10, 2.38, 0, 0x4b4238, false, 'wood');
+// Conduit piping near generator corner.
 box(0.08, 0.08, 2.2, -8.8, 0.42, -4, 0x5e4f46, false, 'rust');
 box(1.7, 0.07, 0.07, -8, 1.2, -5.05, 0x5e4f46, false, 'rust');
+// Operator control desk, CRT monitor, controls, and stool dressing the 97.3 MHz station.
+box(2.9, 0.08, 1.15, 7.35, 0.82, -12.0, 0x5f4e3d, false, 'wood');
+for (const legX of [6.05, 8.65]) {
+  for (const legZ of [-12.45, -11.55]) {
+    box(0.08, 0.78, 0.08, legX, 0.39, legZ, 0x3a3f3d, false, 'rust');
+  }
+}
+box(0.68, 0.52, 0.52, 6.65, 1.12, -12.05, 0x3d413e, false, 'concrete');
+box(0.60, 0.42, 0.04, 6.65, 1.14, -11.78, 0x262a28, false, 'rust');
+const crtScreen = box(0.52, 0.34, 0.02, 6.65, 1.14, -11.755, 0x4ca878, false, 'concrete');
+if (crtScreen.material instanceof THREE.MeshStandardMaterial) {
+  crtScreen.material.emissive.setHex(0x4ca878);
+  crtScreen.material.emissiveIntensity = 0.65;
+}
+box(0.04, 0.04, 0.02, 6.86, 0.96, -11.75, 0xc4453a, false, 'rust');
+box(0.03, 0.68, 0.03, 8.38, 1.44, -12.2, 0x2c302f, false, 'rust');
+box(0.55, 0.07, 0.28, 7.95, 0.895, -11.68, 0x313634, false, 'rust');
+for (const [bx, col] of [[7.76, 0xb84a3e], [7.90, 0xc8a858], [8.04, 0x5d8f75], [8.16, 0x737874]] as const) {
+  box(0.07, 0.04, 0.07, bx, 0.94, -11.66, col, false, 'concrete');
+}
+box(0.32, 0.14, 0.24, 6.32, 0.93, -11.6, 0x51473b, false, 'wood');
+box(0.46, 0.06, 0.46, 7.5, 0.56, -11.0, 0x534538, false, 'wood');
+box(0.08, 0.54, 0.08, 7.5, 0.27, -11.0, 0x363b39, false, 'rust');
+// Wall shelves with iron brackets and supply props.
+for (const [sx, sz, sw, sd] of [
+  [-9.52, -6.5, 0.44, 2.2],
+  [-9.52, -1.8, 0.44, 2.0],
+  [2.2, -15.52, 2.4, 0.44],
+  [-4.2, 15.52, 2.2, 0.44],
+] as const) {
+  box(sw, 0.06, sd, sx, 1.45, sz, 0x5c4c3c, false, 'wood');
+  box(sw * 0.9, 0.06, sd * 0.9, sx, 1.98, sz, 0x5c4c3c, false, 'wood');
+  box(sw * 0.72, 0.26, sd * 0.35, sx, 1.61, sz, 0x6b6150, false, 'concrete');
+}
+// Grounded weathered wooden crates in non-blocking corners.
+for (const [cx, cy, cz, cw, ch, cd] of [
+  [-8.6, 0.35, 13.8, 0.7, 0.7, 0.7],
+  [-8.15, 0.25, 13.05, 0.5, 0.5, 0.5],
+  [-8.6, 0.92, 13.8, 0.48, 0.44, 0.48],
+  [8.5, 0.35, 5.8, 0.72, 0.7, 0.72],
+  [-8.6, 0.35, -6.2, 0.68, 0.7, 0.68],
+  [8.7, 0.32, -8.4, 0.64, 0.64, 0.64],
+] as const) {
+  box(cw, ch, cd, cx, cy, cz, 0x6a5640, false, 'wood');
+}
+// Hanging ceiling-to-wall utility cables (TubeGeometry in dark insulated rubber).
+const hangingCableMaterial = new THREE.MeshStandardMaterial({ color: 0x16191a, roughness: 0.9, metalness: 0.15 });
+const addHangingCable = (from: readonly [number, number, number], mid: readonly [number, number, number], to: readonly [number, number, number]) => {
+  const p0 = worldFromLegacy('radio-station', from[0], from[2]);
+  const p1 = worldFromLegacy('radio-station', mid[0], mid[2]);
+  const p2 = worldFromLegacy('radio-station', to[0], to[2]);
+  const curve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(p0.x, from[1], p0.z),
+    new THREE.Vector3(p1.x, mid[1], p1.z),
+    new THREE.Vector3(p2.x, to[1], p2.z),
+  );
+  const cableMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.025, 5, false), hangingCableMaterial);
+  cableMesh.castShadow = false;
+  scene.add(cableMesh);
+};
+addHangingCable([-8.0, 2.9, -11.0], [-8.6, 1.9, -10.4], [-8.0, 0.96, -11.0]);
+addHangingCable([-1.0, 2.92, -5.0], [3.6, 2.32, -8.4], [8.0, 1.15, -12.0]);
+addHangingCable([6.6, 2.9, -15.5], [7.2, 2.15, -13.8], [7.8, 1.08, -12.2]);
+addHangingCable([-9.6, 2.86, -2.5], [-5.3, 2.42, -3.7], [-1.0, 2.92, -5.0]);
 
 const things = {
   note: box(0.6, 0.08, 0.6, 3, 0.18, 12, 0xd4bd6a, false, 'wood'),
@@ -271,7 +396,9 @@ const radioDeskLightPos = worldFromLegacy('radio-station', 8, -11.55);
 radioDeskLight.position.set(radioDeskLightPos.x, 1.65, radioDeskLightPos.z);
 scene.add(neon, lamp, distantNeon, gensetLight, facilityGensetLight, radioDeskLight);
 
-const gensetBulb = box(0.22, 0.08, 0.22, -7.8, 2.9, -10.8, 0xc8a858, false, 'rust');
+box(0.04, 0.14, 0.04, -7.8, 2.96, -10.8, 0x323736, false, 'rust');
+box(0.32, 0.06, 0.32, -7.8, 2.92, -10.8, 0x2b302f, false, 'rust');
+const gensetBulb = box(0.22, 0.08, 0.22, -7.8, 2.86, -10.8, 0xc8a858, false, 'rust');
 if (gensetBulb.material instanceof THREE.MeshStandardMaterial) {
   gensetBulb.material.emissive.setHex(0xc8a858);
   gensetBulb.material.emissiveIntensity = 0.72;
@@ -295,11 +422,19 @@ if (radioRedLed.material instanceof THREE.MeshStandardMaterial) {
 const tubeColor = new THREE.Color(0x9abdb5);
 const neonTubeLegacyPositions = [[-1, -5], [-7.5, -10.6], [1, 3]] as const;
 for (const [x, z] of neonTubeLegacyPositions) {
-  const tube = box(1.4, 0.06, 0.12, x, 2.94, z, 0x9abdb5, false, 'concrete');
+  // Ceiling-mounted reflector housing, vertical stems, end caps, and tube (no floating bars).
+  for (const stemX of [-0.52, 0.52]) {
+    box(0.08, 0.12, 0.08, x + stemX, 2.96, z, 0x2c3130, false, 'rust');
+  }
+  box(1.56, 0.07, 0.24, x, 2.92, z, 0x353b3a, false, 'rust');
+  for (const capX of [-0.72, 0.72]) {
+    box(0.06, 0.09, 0.18, x + capX, 2.885, z, 0x252a29, false, 'rust');
+  }
+  const tube = box(1.36, 0.045, 0.06, x, 2.865, z, 0x9abdb5, false, 'concrete');
   const tubeMaterial = tube.material;
   if (tubeMaterial instanceof THREE.MeshStandardMaterial) {
     tubeMaterial.emissive.copy(tubeColor);
-    tubeMaterial.emissiveIntensity = 0.65;
+    tubeMaterial.emissiveIntensity = 0.72;
   }
 }
 const sparkEmitters: SparkEmitterDef[] = [
@@ -323,7 +458,8 @@ const gpuParticles = new GpuParticles(
   sparkEmitters,
   Math.min(devicePixelRatio, getQualityConfig('medium').pixelRatioCap),
 );
-const safeGlow = box(0.45, 0.08, 0.16, 0, 2.93, 12, 0xc8a858, false, 'wood');
+box(0.56, 0.06, 0.28, 0, 2.96, 12, 0x2e3331, false, 'rust');
+const safeGlow = box(0.45, 0.08, 0.16, 0, 2.91, 12, 0xc8a858, false, 'wood');
 if (safeGlow.material instanceof THREE.MeshStandardMaterial) {
   safeGlow.material.emissive.setHex(0xc8a858);
   safeGlow.material.emissiveIntensity = 0.48;
@@ -746,16 +882,41 @@ const navigation = new NavigationGrid(
   1.25,
   navigationObstacles,
 );
-const listenerSpawn = worldFromLegacy('forest', 64, -13);
+// Place The Listener on a readable exterior sightline outside the station's East doorway.
+const listenerSpawn = worldFromLegacy('radio-station', 16, 0);
 const listener = new ListenerBrain(
   { x: listenerSpawn.x, y: 0, z: listenerSpawn.z },
   [
-    worldFromLegacy('forest', 58, 0),
-    worldFromLegacy('forest', 64, 10),
-    worldFromLegacy('forest', 70, -3),
+    worldFromLegacy('radio-station', 15.5, -5.5),
+    worldFromLegacy('radio-station', 17.5, 0),
+    worldFromLegacy('radio-station', 15.5, 5.5),
   ].map((point) => ({ x: point.x, y: 0, z: point.z })),
   navigation,
 );
+const debugMonsterForward = new THREE.Vector3(
+  -Math.sin(initialSpawn.yaw),
+  0,
+  -Math.cos(initialSpawn.yaw),
+).normalize();
+const debugMonsterPosition = new THREE.Vector3(
+  initialSpawn.x + debugMonsterForward.x * 4.2,
+  0,
+  initialSpawn.z + debugMonsterForward.z * 4.2,
+);
+const debugMonsterFacing = debugMonsterForward.clone().negate();
+if (debugMonster) {
+  ghost.position.copy(debugMonsterPosition);
+  ghost.rotation.y = Math.atan2(-debugMonsterFacing.x, -debugMonsterFacing.z);
+  ghost.visible = true;
+  ghost.updateMatrixWorld(true);
+  console.info('[debugMonster] Preview enabled', {
+    position: {
+      x: Number(debugMonsterPosition.x.toFixed(3)),
+      y: 0,
+      z: Number(debugMonsterPosition.z.toFixed(3)),
+    },
+  });
+}
 const listenerFacing = new THREE.Vector3(0, 0, 1);
 const listenerPreviousPosition = new THREE.Vector3();
 const listenerEye = new THREE.Vector3();
@@ -1581,48 +1742,52 @@ const loop = new GameLoop({
     );
     listenerPreviousPosition.set(listenerPosition.x, listenerPosition.y, listenerPosition.z);
     const previousListenerState = listener.state;
-    listener.update(
-      dt,
-      { x: player.position.x, y: player.position.y, z: player.position.z },
-      !blockedSight &&
-      withinListenerFov &&
-      listenerGap < 7 &&
-      !safeRoom &&
-      player.state !== 'HIDING' &&
-      player.state !== 'DEAD',
-      slice.gensetOn,
-      gameSeconds,
-    );
-    listenerModel.setState(listener.state);
-    if (previousListenerState === 'CHASING' && listener.state === 'SEARCHING') {
-      listenerModel.triggerAction('scream');
-    }
-    const listenerMoveX = listener.position.x - listenerPreviousPosition.x;
-    const listenerMoveZ = listener.position.z - listenerPreviousPosition.z;
-    if (Math.hypot(listenerMoveX, listenerMoveZ) > 0.02) {
-      listenerFacing.set(listenerMoveX, 0, listenerMoveZ).normalize();
-    }
-    if (
-      listenerGap < 0.9 &&
-      slice.gensetOn &&
-      !safeRoom &&
-      player.state !== 'HIDING' &&
-      player.state !== 'DEAD' &&
-      player.state !== 'STUNNED'
-    ) {
-      const dead = stats.damage(28 * dt);
-      stats.frighten(1.5 * dt);
-      listenerModel.triggerAction('attack');
-      if (dead) {
-        failedEncounters += 1;
-        player.setState('DEAD');
-        recoveryTimer = 0.75;
-        keys.clear();
-        hands.playAction('stun');
-        hands.setVisible(false);
-        listener.retreat(gameSeconds);
-        showMessage(t.caught, 2);
+    if (!debugMonster) {
+      listener.update(
+        dt,
+        { x: player.position.x, y: player.position.y, z: player.position.z },
+        !blockedSight &&
+        withinListenerFov &&
+        listenerGap < 7 &&
+        !safeRoom &&
+        player.state !== 'HIDING' &&
+        player.state !== 'DEAD',
+        slice.gensetOn,
+        gameSeconds,
+      );
+      listenerModel.setState(listener.state);
+      if (previousListenerState === 'CHASING' && listener.state === 'SEARCHING') {
+        listenerModel.triggerAction('scream');
       }
+      const listenerMoveX = listener.position.x - listenerPreviousPosition.x;
+      const listenerMoveZ = listener.position.z - listenerPreviousPosition.z;
+      if (Math.hypot(listenerMoveX, listenerMoveZ) > 0.02) {
+        listenerFacing.set(listenerMoveX, 0, listenerMoveZ).normalize();
+      }
+      if (
+        listenerGap < 0.9 &&
+        slice.gensetOn &&
+        !safeRoom &&
+        player.state !== 'HIDING' &&
+        player.state !== 'DEAD' &&
+        player.state !== 'STUNNED'
+      ) {
+        const dead = stats.damage(28 * dt);
+        stats.frighten(1.5 * dt);
+        listenerModel.triggerAction('attack');
+        if (dead) {
+          failedEncounters += 1;
+          player.setState('DEAD');
+          recoveryTimer = 0.75;
+          keys.clear();
+          hands.playAction('stun');
+          hands.setVisible(false);
+          listener.retreat(gameSeconds);
+          showMessage(t.caught, 2);
+        }
+      }
+    } else {
+      listenerModel.setState('DORMANT');
     }
     const dangerDistance = Math.hypot(listener.position.x - player.position.x, listener.position.z - player.position.z);
     if (dangerDistance < 12 && !safeRoom) {
@@ -1671,9 +1836,15 @@ const loop = new GameLoop({
       const state = worldMapState();
       mapView.updatePlayer(state.player, state.objective, state.playerYaw);
     }
-    ghost.position.set(listener.position.x, 0, listener.position.z);
-    ghost.rotation.y = Math.atan2(-listenerFacing.x, -listenerFacing.z);
-    ghost.visible = slice.gensetOn;
+    if (debugMonster) {
+      ghost.position.copy(debugMonsterPosition);
+      ghost.rotation.y = Math.atan2(-debugMonsterFacing.x, -debugMonsterFacing.z);
+      ghost.visible = true;
+    } else {
+      ghost.position.set(listener.position.x, 0, listener.position.z);
+      ghost.rotation.y = Math.atan2(-listenerFacing.x, -listenerFacing.z);
+      ghost.visible = slice.gensetOn;
+    }
     const reducedMotion = prefersReducedMotion.matches || reduceMotionSetting.checked;
     const ballastHum = !reducedMotion
       ? (Math.sin(clock * 5.2) > 0.985 ? 0.42 : Math.sin(clock * 27.3) > 0.992 ? 0.72 : 1)
