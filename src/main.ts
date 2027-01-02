@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, VignetteEffect } from 'postprocessing';
 import { getQualityConfig, resolveRenderQuality } from './render/quality';
+import { NightHeightFog } from './render/NightHeightFog';
 import type { SoundEvent } from './core/EventBus';
 import { GameLoop } from './core/GameLoop';
 import { PlayerController } from './player/PlayerController';
@@ -65,10 +66,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const fogColor = new THREE.Color(0x0b121a);
-const dangerFogColor = new THREE.Color(0x8b1e1e);
-scene.background = fogColor.clone();
-scene.fog = new THREE.FogExp2(fogColor, 0.045);
+const nightFog = new NightHeightFog(scene, 'radio-station', getQualityConfig('medium').fogDensityScale);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 100);
 scene.add(camera);
 const composer = new EffectComposer(renderer, { multisampling: 0 });
@@ -257,6 +255,7 @@ const beamMaterial = new THREE.MeshBasicMaterial({
   depthWrite: false,
   side: THREE.DoubleSide,
   blending: THREE.AdditiveBlending,
+  fog: false,
 });
 const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 0.12, 12, 24, 1, true), beamMaterial);
 beam.rotation.x = -Math.PI / 2;
@@ -273,6 +272,7 @@ const player = new PlayerController({
 });
 player.object.visible = false;
 scene.add(player.object);
+nightFog.applyToScene(scene);
 const view = new CameraController({
   camera,
   target: player.object,
@@ -405,6 +405,7 @@ function applyGraphicsPreset(value: unknown): void {
   moonlight.shadow.needsUpdate = true;
   composer.multisampling = config.msaaSamples;
   bloom.intensity = config.bloomIntensity;
+  nightFog.setQualityScale(config.fogDensityScale);
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
   graphicsPreset.value = preset;
@@ -1458,10 +1459,14 @@ const loop = new GameLoop({
     }
     const visualDanger = Math.min(1, dangerLevel * Number(horrorIntensity.dataset.visualScale ?? '1'));
     listenerModel.setDanger(visualDanger);
-    scene.fog?.color.copy(fogColor).lerp(dangerFogColor, visualDanger * 0.28);
-    if (scene.background instanceof THREE.Color) {
-      scene.background.copy(scene.fog instanceof THREE.FogExp2 ? scene.fog.color : fogColor);
-    }
+    nightFog.update({
+      dt,
+      area: currentArea,
+      visualDanger,
+      flashlightOn: flashlight.visible,
+      clock,
+      reducedMotion,
+    });
     const lowBatteryCut = !reducedMotion && Math.sin(clock * 3.1) > 0.995 ? 0.38 : 1;
     flashlight.intensity = 42 * lowBatteryCut;
     beamMaterial.opacity = lowBatteryCut < 1 ? 0.012 : 0.035;
