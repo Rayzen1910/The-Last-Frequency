@@ -4,10 +4,23 @@ import {
   MAP_TERRAIN,
   MAP_FEATURES,
   MAP_JUNCTIONS,
+  MAP_STRUCTURES,
+  MAP_ROADS,
+  OPAQUE_STRUCTURE_KINDS,
+  mapRoadGraph,
+  mapNetworkConnected,
   pointInPolygon,
   polygonContainsPolygon,
+  type MapRoad,
+  type MapStructure,
 } from '../../world/MapDetail';
-import { AREA_LAYOUTS, WORLD_BOUNDS, areaPolygon } from '../../world/AreaLayout';
+import {
+  AREA_LAYOUTS,
+  WORLD_BOUNDS,
+  WORLD_BUILDINGS,
+  WORLD_FOOTPRINTS,
+  areaPolygon,
+} from '../../world/AreaLayout';
 
 describe('MapDetail — terrain and features', () => {
   // ---- MAP_TERRAIN sanity ----
@@ -167,5 +180,267 @@ describe('MapDetail — terrain and features', () => {
       ];
       expect(pointInPolygon({ x: 3, z: 10 }, tri)).toBe(false);
     });
+  });
+});
+
+// ---------- helpers for structure/road geometry tests ----------
+
+const pointKey = (p: WorldPoint): string => `${p.x.toFixed(3)},${p.z.toFixed(3)}`;
+
+function pointOnSegment(p: WorldPoint, a: WorldPoint, b: WorldPoint, eps = 1e-6): boolean {
+  const cross = (p.x - a.x) * (b.z - a.z) - (p.z - a.z) * (b.x - a.x);
+  if (Math.abs(cross) > eps) return false;
+  const dot = (p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z);
+  const lenSq = (b.x - a.x) ** 2 + (b.z - a.z) ** 2;
+  return dot >= -eps && dot <= lenSq + eps;
+}
+
+/** Strict interior test (points on boundary are NOT interior). */
+function pointInPolygonInterior(p: WorldPoint, polygon: readonly WorldPoint[]): boolean {
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[j]!;
+    const b = polygon[i]!;
+    if (pointOnSegment(p, a, b, 1e-6)) return false;
+  }
+  return pointInPolygon(p, polygon);
+}
+
+function segmentsProperlyIntersect(a: WorldPoint, b: WorldPoint, c: WorldPoint, d: WorldPoint): boolean {
+  const orient = (p: WorldPoint, q: WorldPoint, r: WorldPoint): number =>
+    (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
+  const o1 = orient(a, b, c);
+  const o2 = orient(a, b, d);
+  const o3 = orient(c, d, a);
+  const o4 = orient(c, d, b);
+  return ((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) &&
+    ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0));
+}
+
+function polygonsOverlap(a: readonly WorldPoint[], b: readonly WorldPoint[]): boolean {
+  for (const p of a) if (pointInPolygonInterior(p, b)) return true;
+  for (const p of b) if (pointInPolygonInterior(p, a)) return true;
+  for (let i = 0; i < a.length; i += 1) {
+    const a1 = a[i]!;
+    const a2 = a[(i + 1) % a.length]!;
+    for (let j = 0; j < b.length; j += 1) {
+      const b1 = b[j]!;
+      const b2 = b[(j + 1) % b.length]!;
+      if (segmentsProperlyIntersect(a1, a2, b1, b2)) return true;
+    }
+  }
+  return false;
+}
+
+function dist(a: WorldPoint, b: WorldPoint): number {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+function isOpaque(s: MapStructure): boolean {
+  return OPAQUE_STRUCTURE_KINDS.includes(s.kind);
+}
+
+const opaqueNonContainers = MAP_STRUCTURES.filter((s) => isOpaque(s) && !s.container);
+
+describe('MapDetail — MAP_STRUCTURES', () => {
+  it('has unique ids and required legacy ids with kinds', () => {
+    const ids = MAP_STRUCTURES.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const required: Record<string, MapStructure['kind']> = {
+      'radio-station-building': 'building',
+      'station-control-room': 'room',
+      'station-generator-room': 'outbuilding',
+      'station-storage': 'outbuilding',
+      'station-safe-room': 'room',
+      'station-tower-base': 'tower',
+      'station-radio-tower': 'landmark',
+      clinic: 'building',
+      school: 'building',
+      'school-annex': 'building',
+      'village-hall': 'building',
+      shop: 'building',
+      'shop-row-1': 'building',
+      'shop-row-2': 'building',
+      'house-riverside': 'building',
+      'house-lane': 'building',
+      'house-north': 'building',
+      'house-market': 'building',
+      'village-well': 'landmark',
+      'forest-watchtower-base': 'tower',
+      'forest-campsite-tent': 'tent',
+      'research-outpost': 'building',
+      'forest-clearing-east': 'clearing',
+      'forest-clearing-north': 'clearing',
+      'forest-trailhead': 'landmark',
+      'forest-restricted-gate-west': 'gate',
+      'forest-restricted-gate-east': 'gate',
+      'underground-facility-footprint': 'building',
+      'facility-security-zone': 'restricted-room',
+      'facility-laboratory-zone': 'restricted-room',
+      'facility-archive-zone': 'room',
+      'facility-transmission-zone': 'room',
+      'facility-generator-zone': 'restricted-room',
+      'facility-yard': 'gate',
+    };
+    for (const [id, kind] of Object.entries(required)) {
+      const found = MAP_STRUCTURES.find((s) => s.id === id);
+      expect(found, `missing structure ${id}`).toBeDefined();
+      expect(found!.kind, `kind of ${id}`).toBe(kind);
+    }
+    for (const id of WORLD_BUILDINGS.map((b) => b.id)) {
+      expect(ids, `legacy building ${id}`).toContain(id);
+    }
+    for (const id of WORLD_FOOTPRINTS.map((f) => f.id)) {
+      expect(ids, `legacy footprint ${id}`).toContain(id);
+    }
+    expect(MAP_STRUCTURES.filter((s) => s.id.startsWith('station-fence-')).length).toBeGreaterThanOrEqual(3);
+    expect(MAP_STRUCTURES.filter((s) => s.id.startsWith('facility-corridor-')).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('ONLY the station building and facility shell are containers', () => {
+    const containers = MAP_STRUCTURES.filter((s) => s.container).map((s) => s.id).sort();
+    expect(containers).toEqual(['radio-station-building', 'underground-facility-footprint']);
+  });
+
+  it('every polygon lies inside WORLD_BOUNDS and has >= 4 points', () => {
+    for (const s of MAP_STRUCTURES) {
+      expect(s.points.length).toBeGreaterThanOrEqual(4);
+      for (const p of s.points) {
+        expect(p.x, `${s.id} x`).toBeGreaterThanOrEqual(WORLD_BOUNDS.minX);
+        expect(p.x, `${s.id} x`).toBeLessThanOrEqual(WORLD_BOUNDS.maxX);
+        expect(p.z, `${s.id} z`).toBeGreaterThanOrEqual(WORLD_BOUNDS.minZ);
+        expect(p.z, `${s.id} z`).toBeLessThanOrEqual(WORLD_BOUNDS.maxZ);
+      }
+    }
+  });
+
+  it('village has >= 10 houses; facility has >= 3 restricted rooms', () => {
+    const houses = MAP_STRUCTURES.filter(
+      (s) => s.area === 'village' && s.kind === 'building' && /(house-|clinic|school|hall|shop)/.test(s.id),
+    );
+    const actualHouses = MAP_STRUCTURES.filter((s) => s.area === 'village' && s.kind === 'building');
+    expect(actualHouses.length).toBeGreaterThanOrEqual(10);
+    expect(houses.length).toBeGreaterThanOrEqual(10);
+    expect(MAP_STRUCTURES.filter((s) => s.area === 'facility' && s.kind === 'restricted-room').length)
+      .toBeGreaterThanOrEqual(3);
+  });
+
+  it('every opaque non-container structure has a door', () => {
+    for (const s of opaqueNonContainers) {
+      expect(s.door, `door missing on ${s.id}`).toBeDefined();
+    }
+  });
+
+  it('opaque non-container structures do not overlap each other', () => {
+    for (let i = 0; i < opaqueNonContainers.length; i += 1) {
+      for (let j = i + 1; j < opaqueNonContainers.length; j += 1) {
+        const a = opaqueNonContainers[i]!;
+        const b = opaqueNonContainers[j]!;
+        if (a.area !== b.area) continue;
+        expect(polygonsOverlap(a.points, b.points), `${a.id} overlaps ${b.id}`).toBe(false);
+      }
+    }
+  });
+});
+
+describe('MapDetail — MAP_ROADS', () => {
+  it('has >= 24 routes, unique ids, all 9 kinds present, widths and point counts valid', () => {
+    expect(MAP_ROADS.length).toBeGreaterThanOrEqual(24);
+    const ids = MAP_ROADS.map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const kinds = new Set(MAP_ROADS.map((r) => r.kind));
+    for (const kind of ['access', 'road', 'lane', 'alley', 'trail', 'footpath', 'restricted', 'service', 'corridor']) {
+      expect(kinds.has(kind as MapRoad['kind']), `kind ${kind}`).toBe(true);
+    }
+    for (const r of MAP_ROADS) {
+      expect(r.points.length, `${r.id} point count`).toBeGreaterThanOrEqual(5);
+      expect(r.width, `${r.id} width`).toBeGreaterThanOrEqual(0.8);
+      expect(r.width, `${r.id} width`).toBeLessThanOrEqual(3.2);
+    }
+  });
+
+  it('every road has length/chord ratio >= 1.05', () => {
+    for (const r of MAP_ROADS) {
+      let length = 0;
+      for (let i = 1; i < r.points.length; i += 1) length += dist(r.points[i - 1]!, r.points[i]!);
+      const chord = dist(r.points[0]!, r.points[r.points.length - 1]!);
+      expect(chord, `${r.id} chord`).toBeGreaterThan(0.001);
+      expect(length / chord, `${r.id} length/chord`).toBeGreaterThanOrEqual(1.05);
+    }
+  });
+
+  it('no road vertex inside a water feature', () => {
+    const waters = MAP_FEATURES.filter((f) => f.kind === 'water');
+    for (const r of MAP_ROADS) {
+      for (const p of r.points) {
+        for (const w of waters) {
+          expect(pointInPolygonInterior(p, w.points), `${r.id} vertex ${pointKey(p)} in ${w.id}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('no road vertex inside an opaque structure of the same area except terminal at its door', () => {
+    for (const r of MAP_ROADS) {
+      for (let i = 0; i < r.points.length; i += 1) {
+        const p = r.points[i]!;
+        const terminal = i === 0 || i === r.points.length - 1;
+        for (const s of opaqueNonContainers) {
+          if (s.area !== r.from && s.area !== r.to) continue;
+          if (!pointInPolygonInterior(p, s.points)) continue;
+          const atDoor = terminal && !!s.door && dist(p, s.door) <= 0.6;
+          expect(atDoor, `${r.id} vertex ${i} ${pointKey(p)} inside ${s.id} (door ${s.door ? pointKey(s.door) : 'none'})`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('only corridor/access routes may enter a container, and only corridor or terminal access at entrance', () => {
+    for (const r of MAP_ROADS) {
+      for (let i = 0; i < r.points.length; i += 1) {
+        const p = r.points[i]!;
+        for (const s of MAP_STRUCTURES.filter((x) => x.container)) {
+          if (s.area !== r.from && s.area !== r.to) continue;
+          if (!pointInPolygonInterior(p, s.points)) continue;
+          if (r.kind === 'corridor') continue;
+          const terminal = i === 0 || i === r.points.length - 1;
+          const nearEntrance = terminal && (!s.door || dist(p, s.door) <= 1.2);
+          expect(
+            r.kind === 'access' && nearEntrance,
+            `${r.id} ${r.kind} enters container ${s.id} at vertex ${i} ${pointKey(p)}`,
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('every road endpoint resolves to another endpoint, a structure door, or a junction', () => {
+    const endpoints: WorldPoint[] = MAP_ROADS.flatMap((r) => [r.points[0]!, r.points[r.points.length - 1]!]);
+    const doors = MAP_STRUCTURES.filter((s) => s.door).map((s) => s.door!);
+    for (const r of MAP_ROADS) {
+      for (const p of [r.points[0]!, r.points[r.points.length - 1]!]) {
+        const sameRoadEnd = r.points[0] !== p && dist(p, r.points[0]!) <= 1.0 ||
+          r.points[r.points.length - 1] !== p && dist(p, r.points[r.points.length - 1]!) <= 1.0;
+        const otherEnd = endpoints.some((e) => e !== p && dist(p, e) <= 1.0);
+        const door = doors.some((d) => dist(p, d) <= 0.6);
+        const junction = MAP_JUNCTIONS.some((j) => dist(p, j.point) <= 1.0);
+        expect(otherEnd || door || junction, `${r.id} endpoint ${pointKey(p)} (sameRoadEnd=${sameRoadEnd})`).toBe(true);
+      }
+    }
+  });
+
+  it('road graph connects all four areas', () => {
+    const graph = mapRoadGraph();
+    expect(Object.keys(graph).length).toBe(MAP_ROADS.length);
+    expect(mapNetworkConnected()).toBe(true);
+  });
+
+  it('roads reaching buildings terminate within 0.6 of their door', () => {
+    const doorStructures = MAP_STRUCTURES.filter((s) => s.area === 'village' && isOpaque(s) && s.door);
+    for (const id of ['village-clinic-alley', 'village-school-alley', 'village-hall-alley', 'village-shop-alley']) {
+      const r = MAP_ROADS.find((x) => x.id === id)!;
+      const end = r.points[r.points.length - 1]!;
+      expect(doorStructures.some((s) => dist(end, s.door!) <= 0.6), `${id} endpoint at a door`).toBe(true);
+    }
   });
 });

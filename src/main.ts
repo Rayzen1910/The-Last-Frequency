@@ -504,6 +504,8 @@ for (const [id, text] of [
   ['mapLockedLabel', t.mapLocked], ['mapRoadLabel', t.mapRoad],
   ['mapTrailLabel', t.mapTrail], ['mapLandmarkLabel', t.mapLandmark],
   ['mapBuildingLabel', t.mapBuilding],
+  ['mapWaterLabel', t.mapWater], ['mapCanopyLabel', t.mapCanopy],
+  ['mapRestrictedLabel', t.mapRestrictedRoute], ['mapJunctionLabel', t.mapJunction],
   ['mapUnknownLabel', t.mapUndiscovered], ['mapRegionsTitle', t.mapRegions],
   ['mapLocationsHeading', t.mapLandmarks],
   ['pauseSettings', t.pauseSettings],
@@ -768,11 +770,35 @@ const objectiveLandmarkIds: Readonly<Partial<Record<ObjectiveId, string>>> = {
 };
 const mapDialog = requiredElement<HTMLDialogElement>('#worldMapDialog');
 const mapNames = new Map<string, string>(Object.entries(t.landmarkNames));
+function mapStructureName(id: string, fallback: string): string {
+  if (id === 'station-radio-tower' || id === 'station-tower-base') return t.mapTower;
+  if (id === 'station-generator-room') return t.mapGenerator;
+  if (id === 'station-storage') return t.mapStorage;
+  if (id === 'village-clinic') return t.mapClinic;
+  if (id === 'school' || id === 'school-annex') return t.mapSchool;
+  if (id === 'village-hall') return t.mapHall;
+  if (id === 'shop' || id.startsWith('shop-row-')) return t.mapShop;
+  if (id === 'village-well') return t.mapWell;
+  if (id === 'research-outpost') return t.mapOutpost;
+  if (id === 'forest-campsite-tent') return t.mapCampsite;
+  if (id.startsWith('forest-clearing-')) return t.mapClearing;
+  if (id.startsWith('forest-restricted-gate-')) return t.mapGate;
+  if (id === 'facility-yard') return t.mapCourtyard;
+  if (id.startsWith('facility-corridor-')) return t.mapCorridor;
+  if (id === 'facility-generator-zone') return t.mapGenerator;
+  if (id.endsWith('-zone') && id !== 'facility-archive-zone' && id !== 'facility-transmission-zone') {
+    return t.mapRestrictedRoom;
+  }
+  if (id === 'radio-station-building' || id === 'underground-facility-footprint') return fallback;
+  return fallback;
+}
+
 const mapLabels: WorldMapLabels = {
   areaName: (area) => area === 'radio-station' ? t.areaStation
     : area === 'village' ? t.areaVillage
       : area === 'forest' ? t.areaForest : t.areaFacility,
   landmarkName: (id, defaultName) => mapNames.get(id) ?? defaultName,
+  structureName: mapStructureName,
   explored: t.mapExplored,
   undiscovered: t.mapUndiscovered,
   player: t.mapPlayer,
@@ -810,6 +836,7 @@ function worldMapState(): WorldMapState {
   const objective = WORLD_LANDMARKS.find((landmark) => landmark.id === objectiveId)?.position ?? null;
   return {
     player: { x: player.position.x, z: player.position.z },
+    playerYaw: view.yaw,
     objective,
     discoveredAreas: mapDiscovery.discoveredAreas,
     discoveredLandmarks: mapDiscovery.discoveredLandmarks,
@@ -1591,7 +1618,7 @@ const loop = new GameLoop({
     hands.update(dt, speed / 3.9);
     if (mapDialog.open) {
       const state = worldMapState();
-      mapView.updatePlayer(state.player, state.objective);
+      mapView.updatePlayer(state.player, state.objective, state.playerYaw);
     }
     ghost.position.set(listener.position.x, 0, listener.position.z);
     ghost.rotation.y = Math.atan2(-listenerFacing.x, -listenerFacing.z);

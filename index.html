@@ -194,15 +194,16 @@
         width: min(1280px, calc(100vw - 24px));
         max-height: min(94vh, 900px);
         padding: 0;
-        overflow: auto;
+        overflow: hidden;
         border: 1px solid #3b463d;
         background: #0b0d0cf5;
         color: #d0d0bd;
         box-shadow: 0 16px 70px #000d;
+        flex-direction: column;
       }
 
       #worldMapDialog[open] {
-        display: block;
+        display: flex;
       }
 
       #worldMapDialog button {
@@ -228,6 +229,7 @@
 
       .map-header {
         display: flex;
+        flex: 0 0 auto;
         align-items: flex-start;
         justify-content: space-between;
         gap: 16px;
@@ -246,17 +248,46 @@
 
       .map-layout {
         display: grid;
+        flex: 1 1 auto;
+        min-height: 0;
         grid-template-columns: minmax(0, 1fr) minmax(245px, 300px);
+        grid-template-rows: minmax(0, 1fr);
         gap: 18px;
         padding: 8px 22px 20px;
+      }
+
+      .map-layout > * {
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .map-main {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      .map-canvas {
+        display: flex;
+        flex: 1 1 auto;
+        min-height: 0;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .map-layout aside {
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding-right: 2px;
       }
 
       #worldMapSvg {
         display: block;
         width: 100%;
-        height: auto;
-        aspect-ratio: 3 / 2;
-        max-height: min(70vh, 680px);
+        height: 100%;
+        aspect-ratio: auto;
         border: 1px solid #3b463d;
         background: radial-gradient(ellipse at center, #17201c, #0b0d0c);
         cursor: grab;
@@ -343,15 +374,49 @@
         background: transparent;
       }
 
+      .map-key.water::before {
+        border-radius: 2px;
+        background: linear-gradient(180deg, #213b42, #5f8f97);
+      }
+
+      .map-key.canopy::before {
+        border-color: #0b120e;
+        background: #2c5c3d;
+        box-shadow: 4px 0 0 -1px #173a29;
+      }
+
+      .map-key.restricted::before {
+        width: 18px;
+        height: 2px;
+        border: 0;
+        border-radius: 0;
+        background: repeating-linear-gradient(90deg, #a33535 0 5px, transparent 5px 8px);
+      }
+
+      .map-key.junction::before {
+        width: 8px;
+        height: 8px;
+        border: 1px solid #c4ab78;
+        border-radius: 1px;
+        background: transparent;
+        transform: rotate(45deg);
+      }
+
       .map-layout h3 {
         margin: 0 0 8px;
         color: var(--amber);
         font-size: 14px;
       }
 
+      .map-main .map-legend,
+      .map-main #mapInstructions {
+        flex: 0 0 auto;
+      }
+
       .map-list {
-        max-height: min(25vh, 230px);
-        overflow: auto;
+        max-height: min(28vh, 250px);
+        overflow-y: auto;
+        overflow-x: hidden;
         margin: 0;
         padding: 0;
         list-style: none;
@@ -370,6 +435,7 @@
         color: #d0d0bd;
         text-align: left;
         font: inherit;
+        overflow-wrap: anywhere;
         cursor: pointer;
       }
 
@@ -481,6 +547,7 @@
 
         .map-layout {
           grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: minmax(200px, 1fr) minmax(0, auto);
           padding: 8px 12px 14px;
         }
 
@@ -488,8 +555,12 @@
           padding: 14px 12px 8px;
         }
 
-        #worldMapSvg {
-          max-height: 54vh;
+        .map-canvas {
+          min-height: 40vh;
+        }
+
+        .map-layout aside {
+          max-height: 30vh;
         }
 
         .map-list {
@@ -634,8 +705,10 @@
         <button id="closeWorldMap" type="button">Tutup peta</button>
       </header>
       <div class="map-layout">
-        <div>
-          <svg id="worldMapSvg" viewBox="0 0 640 440" role="img" aria-label="Peta area Wanasetra" tabindex="0"></svg>
+        <div class="map-main">
+          <div class="map-canvas">
+            <svg id="worldMapSvg" viewBox="0 0 640 440" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Peta area Wanasetra" tabindex="0"></svg>
+          </div>
           <div class="map-legend" aria-label="Legenda peta">
             <span class="map-key" id="mapPlayerLabel">Posisi kamu</span>
             <span class="map-key objective" id="mapObjectiveLabel">Tujuan saat ini</span>
@@ -646,6 +719,10 @@
             <span class="map-key building" id="mapBuildingLabel">Bangunan ditemukan</span>
             <span class="map-key road" id="mapRoadLabel">Jalan desa</span>
             <span class="map-key trail" id="mapTrailLabel">Jalur / gang</span>
+            <span class="map-key water" id="mapWaterLabel">Perairan</span>
+            <span class="map-key canopy" id="mapCanopyLabel">Kanopi hutan</span>
+            <span class="map-key restricted" id="mapRestrictedLabel">Jalur terbatas</span>
+            <span class="map-key junction" id="mapJunctionLabel">Persimpangan</span>
             <span class="map-key unknown" id="mapUnknownLabel">Belum dijelajahi</span>
           </div>
           <p id="mapInstructions"></p>
