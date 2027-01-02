@@ -11,6 +11,8 @@ import {
 import { getQualityConfig, resolveRenderQuality } from './render/quality';
 import { HorrorColorGradingEffect } from './render/HorrorColorGradingEffect';
 import { getColorGradingConfig } from './render/colorGradingConfig';
+import { FilmGrainEffect } from './render/FilmGrainEffect';
+import { getFilmEffectProfile, resolveFilmEffectSettings } from './render/filmEffectConfig';
 import { NightHeightFog } from './render/NightHeightFog';
 import { GpuParticles } from './render/GpuParticles';
 import { VolumetricFlashlightBeam } from './render/VolumetricFlashlightBeam';
@@ -98,9 +100,14 @@ const composer = new EffectComposer(renderer, { multisampling: 0 });
 const bloom = new BloomEffect({ intensity: 0.22, luminanceThreshold: 1.15, mipmapBlur: true, levels: 4 });
 const colorGrading = new HorrorColorGradingEffect('medium');
 const toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-const vignette = new VignetteEffect({ offset: 0.35, darkness: 0.38 });
+const initialFilmEffect = getFilmEffectProfile('medium');
+const filmGrain = new FilmGrainEffect(initialFilmEffect.grainOpacity);
+const vignette = new VignetteEffect({
+  offset: initialFilmEffect.vignetteOffset,
+  darkness: initialFilmEffect.vignetteDarkness,
+});
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new EffectPass(camera, bloom, colorGrading, toneMapping, vignette));
+composer.addPass(new EffectPass(camera, bloom, colorGrading, toneMapping, filmGrain, vignette));
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -401,6 +408,7 @@ const view = new CameraController({
 const subtitleSize = requiredElement<HTMLSelectElement>('#subtitleSize');
 const cameraShake = requiredElement<HTMLInputElement>('#cameraShake');
 const reduceMotionSetting = requiredElement<HTMLInputElement>('#reduceMotion');
+const filmEffectsSetting = requiredElement<HTMLInputElement>('#filmEffects');
 const mouseSensitivityInput = requiredElement<HTMLInputElement>('#mouseSensitivity');
 const fieldOfViewInput = requiredElement<HTMLInputElement>('#fieldOfView');
 const horrorIntensity = requiredElement<HTMLSelectElement>('#horrorIntensity');
@@ -451,6 +459,7 @@ el('settingsTitle').textContent = t.settings;
 el('subtitleLabel').textContent = t.subtitleSize;
 el('shakeLabel').textContent = t.cameraShake;
 el('reduceMotionLabel').textContent = t.reduceMotion;
+el('filmEffectsLabel').textContent = t.filmEffects;
 el('mouseSensitivityLabel').textContent = t.mouseSensitivity;
 el('fieldOfViewLabel').textContent = t.fieldOfView;
 el('intensityLabel').textContent = t.horrorIntensity;
@@ -511,6 +520,9 @@ const inventory = new Inventory(12);
 const objectives = new ObjectiveManager();
 const difficulty = new DifficultyManager();
 const saveManager = new SaveGameManager(new IndexedDBSaveAdapter());
+filmEffectsSetting.addEventListener('change', () => {
+  persistPreferences();
+});
 const audio = new AudioManager();
 const settingsStorageKey = 'the-last-frequency-settings-v1';
 
@@ -540,6 +552,7 @@ function persistPreferences(): void {
     subtitleSize: subtitleSize.value,
     cameraShake: cameraShake.checked,
     reduceMotion: reduceMotionSetting.checked,
+    filmEffects: filmEffectsSetting.checked,
     mouseSensitivity,
     fieldOfView: Number(fieldOfViewInput.value),
     horrorIntensity: horrorIntensity.value,
@@ -568,6 +581,7 @@ function restorePreferences(): void {
     }
     if (typeof stored.cameraShake === 'boolean') cameraShake.checked = stored.cameraShake;
     if (typeof stored.reduceMotion === 'boolean') reduceMotionSetting.checked = stored.reduceMotion;
+    if (typeof stored.filmEffects === 'boolean') filmEffectsSetting.checked = stored.filmEffects;
     if (typeof stored.mouseSensitivity === 'number' && Number.isFinite(stored.mouseSensitivity)) {
       mouseSensitivity = Math.max(0.0005, Math.min(0.008, stored.mouseSensitivity));
       mouseSensitivityInput.value = String(mouseSensitivity);
@@ -1586,6 +1600,19 @@ const loop = new GameLoop({
     }
     const visualDanger = Math.min(1, dangerLevel * Number(horrorIntensity.dataset.visualScale ?? '1'));
     colorGrading.setDanger(visualDanger);
+    const activePreset = resolveRenderQuality(graphicsPreset.value);
+    const filmState = resolveFilmEffectSettings(
+      activePreset,
+      filmEffectsSetting.checked,
+      reducedMotion,
+      visualDanger,
+    );
+    vignette.offset = filmState.vignetteOffset;
+    vignette.darkness = filmState.vignetteDarkness;
+    filmGrain.setOpacity(filmState.grainOpacity);
+    if (filmState.animateGrain) {
+      filmGrain.setTime(clock);
+    }
     listenerModel.setDanger(visualDanger);
     nightFog.update({
       dt,
