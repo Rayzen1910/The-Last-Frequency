@@ -20,6 +20,7 @@ export const PLAYER_MOVEMENT = {
   acceleration: 18,
   deceleration: 24,
   gravity: -18,
+  jumpSpeed: 6.2,
   radius: 0.35,
   standingHeight: 1.8,
   crouchHeight: 1.0,
@@ -95,6 +96,7 @@ export class PlayerController {
   private readonly hitPoint = new THREE.Vector3();
   private readonly hitNormal = new THREE.Vector3();
   private sidestepCooldown = 0;
+  private jumpCooldown = 0;
 
   constructor(options: PlayerControllerOptions = {}) {
     this.object = new THREE.Group();
@@ -170,6 +172,7 @@ export class PlayerController {
     }
     const step = Math.min(dt, PLAYER_MOVEMENT.maxStepDt);
     this.sidestepCooldown = Math.max(0, this.sidestepCooldown - step);
+    this.jumpCooldown = Math.max(0, this.jumpCooldown - step);
 
     this.updateLocomotionState(input);
 
@@ -251,6 +254,20 @@ export class PlayerController {
     this.object.rotation.y = yaw;
     this.velocity.set(0, 0, 0);
     this.grounded = false;
+  }
+
+  get canJump(): boolean {
+    return this.grounded && this.jumpCooldown <= 0 && !LOCKED_STATES.has(this.stateMachine.state);
+  }
+
+  jump(): boolean {
+    if (!this.canJump) {
+      return false;
+    }
+    this.velocity.y = PLAYER_MOVEMENT.jumpSpeed;
+    this.grounded = false;
+    this.jumpCooldown = 0.2;
+    return true;
   }
 
   get canPanicSidestep(): boolean {

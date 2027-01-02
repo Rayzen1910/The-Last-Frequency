@@ -1876,9 +1876,8 @@ addEventListener('keydown', (event) => {
   }
   if (event.code === 'Space' && !event.repeat) {
     event.preventDefault();
-    const direction = new THREE.Vector3(Math.cos(view.yaw), 0, -Math.sin(view.yaw));
-    if (player.canPanicSidestep && stats.spendStamina(38) && player.panicSidestep(direction)) {
-      emit('footstep', 'player', player.position, 10);
+    if (player.canJump && stats.spendStamina(10) && player.jump()) {
+      emit('footstep', 'player', player.position, 6);
     }
     return;
   }

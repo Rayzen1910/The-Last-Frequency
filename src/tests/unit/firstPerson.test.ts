@@ -136,4 +136,34 @@ describe('first-person movement collision', () => {
     ramp.geometry.dispose();
     material.dispose();
   });
+
+  it('jumps upward when grounded, blocks mid-air double jump, and lands back on the floor', () => {
+    const floorMaterial = new THREE.MeshBasicMaterial();
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.1, 10), floorMaterial);
+    floor.position.y = -0.05;
+    const player = new PlayerController({ staticMeshes: [floor] });
+    const idleInput = { forward: 0, strafe: 0, sprint: false, crouch: false, interact: false };
+
+    // Settle on floor first
+    for (let i = 0; i < 10; i += 1) {
+      player.update(1 / 60, idleInput, 0);
+    }
+    expect(player.isGrounded).toBe(true);
+    expect(player.jump()).toBe(true);
+    expect(player.isGrounded).toBe(false);
+    expect(player.jump()).toBe(false); // no double jump
+
+    let maxHeight = player.position.y;
+    for (let i = 0; i < 60; i += 1) {
+      player.update(1 / 60, idleInput, 0);
+      if (player.position.y > maxHeight) maxHeight = player.position.y;
+    }
+
+    expect(maxHeight).toBeGreaterThan(0.8);
+    expect(player.isGrounded).toBe(true);
+    expect(player.position.y).toBeCloseTo(0, 3);
+    player.dispose();
+    floor.geometry.dispose();
+    floorMaterial.dispose();
+  });
 });
