@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Inventory } from '../../gameplay/Inventory';
-import { DifficultyManager, ObjectiveManager } from '../../gameplay/Progression';
+import { DifficultyManager, HouseEscapePuzzle, ObjectiveManager } from '../../gameplay/Progression';
 import { PlayerStats } from '../../gameplay/PlayerStats';
 
 describe('PlayerStats', () => {
@@ -46,5 +46,29 @@ describe('Progression', () => {
     expect(difficulty.profile).toBe('relaxed');
     expect(difficulty.optionalHintAvailable).toBe(true);
     expect(difficulty.batterySupplyMultiplier).toBe(1.35);
+  });
+});
+
+describe('HouseEscapePuzzle', () => {
+  it('gates exit door unlock until key is collected and preserves state snapshots', () => {
+    const puzzle = new HouseEscapePuzzle();
+    expect(puzzle.canUnlock).toBe(false);
+    expect(puzzle.tryUnlock()).toBe(false);
+    expect(puzzle.readClue()).toBe(true);
+    expect(puzzle.readClue()).toBe(false);
+    expect(puzzle.tryUnlock()).toBe(false);
+    expect(puzzle.takeKey()).toBe(true);
+    expect(puzzle.takeKey()).toBe(false);
+    expect(puzzle.canUnlock).toBe(true);
+    expect(puzzle.tryUnlock()).toBe(true);
+    expect(puzzle.exitUnlocked).toBe(true);
+
+    const restored = new HouseEscapePuzzle();
+    restored.restore(puzzle.snapshot());
+    expect(restored.snapshot()).toEqual({ clueRead: true, hasKey: true, exitUnlocked: true });
+
+    const bypassed = new HouseEscapePuzzle();
+    bypassed.forceUnlock();
+    expect(bypassed.exitUnlocked).toBe(true);
   });
 });

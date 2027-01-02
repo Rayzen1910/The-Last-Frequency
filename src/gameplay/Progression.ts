@@ -77,3 +77,60 @@ export class DifficultyManager {
     return this.profile === 'relaxed' ? 1.35 : this.profile === 'intense' ? 0.8 : 1;
   }
 }
+
+export interface HouseEscapePuzzleState {
+  readonly clueRead: boolean;
+  readonly hasKey: boolean;
+  readonly exitUnlocked: boolean;
+}
+
+/**
+ * Pure 2-step escape gate for the starting house exit door.
+ * Step 1: read the 2003 unsent SMS / shift log explaining why the door was bolted.
+ * Step 2: recover the exit latch key tucked inside a secondary room corner.
+ */
+export class HouseEscapePuzzle {
+  clueRead = false;
+  hasKey = false;
+  exitUnlocked = false;
+
+  get canUnlock(): boolean {
+    return !this.exitUnlocked && this.hasKey;
+  }
+
+  readClue(): boolean {
+    if (this.clueRead) return false;
+    this.clueRead = true;
+    return true;
+  }
+
+  takeKey(): boolean {
+    if (this.hasKey) return false;
+    this.hasKey = true;
+    return true;
+  }
+
+  tryUnlock(): boolean {
+    if (!this.hasKey || this.exitUnlocked) return false;
+    this.exitUnlocked = true;
+    return true;
+  }
+
+  forceUnlock(): void {
+    this.exitUnlocked = true;
+  }
+
+  snapshot(): HouseEscapePuzzleState {
+    return {
+      clueRead: this.clueRead,
+      hasKey: this.hasKey,
+      exitUnlocked: this.exitUnlocked,
+    };
+  }
+
+  restore(state: Partial<HouseEscapePuzzleState>): void {
+    this.clueRead = state.clueRead === true;
+    this.hasKey = state.hasKey === true;
+    this.exitUnlocked = state.exitUnlocked === true;
+  }
+}

@@ -42,7 +42,7 @@ import { SoundEventManager } from './audio/SoundEventManager';
 import { isWithinHorizontalFieldOfView, ListenerBrain } from './ai/ListenerBrain';
 import { NavigationGrid, type NavigationObstacle } from './ai/NavigationGrid';
 import { Inventory } from './gameplay/Inventory';
-import { DifficultyManager, isDifficultyMode, ObjectiveManager, type ObjectiveId } from './gameplay/Progression';
+import { DifficultyManager, HouseEscapePuzzle, isDifficultyMode, ObjectiveManager, type ObjectiveId } from './gameplay/Progression';
 import { PlayerStats } from './gameplay/PlayerStats';
 import { SaveGameManager, type EndingId, type GameArea } from './gameplay/SaveGame';
 import { IndexedDBSaveAdapter } from './platform/SaveStorageAdapter';
@@ -77,6 +77,7 @@ const queryParams = new URLSearchParams(location.search);
 const language = queryParams.get('lang') === 'en' ? 'en' : 'id';
 const debugMonster = queryParams.get('debugMonster') === '1';
 const skipIntro = queryParams.get('skipIntro') === '1';
+const unlockExit = queryParams.get('unlockExit') === '1';
 const t = STRINGS[language];
 type UiTextKey = {
   [Key in keyof typeof t]: typeof t[Key] extends string ? Key : never
@@ -274,6 +275,8 @@ box(1, 2.2, 4, 4, 1.1, -5, 0x787368, true, 'concrete');
   box(26.4, 0.14, 32.4, centerX, 3.05, 0, 0x5c635c, false, 'concrete');
 }
 const facilityDoor = box(2.2, 2.5, 0.12, 89, 1.25, -8, 0x6c776e, false, 'rust');
+const exitDoor = box(0.18, 2.38, 6.0, 10, 1.19, 0, 0x4b3b2e, false, 'wood');
+const exitDoorBar = box(0.24, 0.14, 2.4, 9.86, 1.12, 0, 0x2f3432, false, 'rust');
 for (const [x, z] of [[102, -7], [109, 7]] as const) {
   box(2.2, 2.5, 0.12, x, 1.25, z, 0x6c776e, true, 'rust');
   box(0.12, 2.8, 3, x + 1.1, 1.4, z, 0x5d645d, true, 'concrete');
@@ -380,6 +383,8 @@ const things = {
   radio: box(1, 1.1, 0.6, 8, 0.55, -12, 0x35524a, true, 'wood'),
 };
 const props = {
+  exitLog: box(0.42, 0.05, 0.32, 8.5, 0.725, 5.8, 0xc8b98e, false, 'wood'),
+  exitKey: box(0.36, 0.07, 0.14, -8.6, 0.735, -6.2, 0xd4b25e, false, 'rust'),
   cassette: box(0.5, 0.12, 0.32, 30, 0.16, 9, 0x463b2d, false, 'wood'),
   fuse: box(0.16, 0.3, 0.16, 39, 0.18, -11, 0xc8c0a3, false, 'concrete'),
   report: box(0.55, 0.06, 0.4, 28, 0.16, -2, 0xb7ad8a, false, 'wood'),
@@ -427,7 +432,14 @@ facilityGensetLight.position.set(facilityGensetLightPos.x, 2.55, facilityGensetL
 const radioDeskLight = new THREE.PointLight(0xd99b38, 6.5, 9, 1.9);
 const radioDeskLightPos = worldFromLegacy('radio-station', 8, -11.55);
 radioDeskLight.position.set(radioDeskLightPos.x, 1.65, radioDeskLightPos.z);
-scene.add(neon, lamp, distantNeon, gensetLight, facilityGensetLight, radioDeskLight);
+// Subtle amber glint cues for the starting house 2-step escape puzzle.
+const exitLogLight = new THREE.PointLight(0xd99b38, 1.4, 3.8, 2.0);
+const exitLogLightPos = worldFromLegacy('radio-station', 8.5, 5.8);
+exitLogLight.position.set(exitLogLightPos.x, 1.15, exitLogLightPos.z);
+const exitKeyLight = new THREE.PointLight(0xd9a845, 2.6, 5.0, 2.0);
+const exitKeyLightPos = worldFromLegacy('radio-station', -8.6, -6.2);
+exitKeyLight.position.set(exitKeyLightPos.x, 1.18, exitKeyLightPos.z);
+scene.add(neon, lamp, distantNeon, gensetLight, facilityGensetLight, radioDeskLight, exitLogLight, exitKeyLight);
 
 box(0.04, 0.14, 0.04, -7.8, 2.96, -10.8, 0x323736, false, 'rust');
 box(0.32, 0.06, 0.32, -7.8, 2.92, -10.8, 0x2b302f, false, 'rust');
@@ -585,6 +597,7 @@ scene.add(ghost);
 
 const hands = new FirstPersonHands(camera);
 const dynamicColliders = new DynamicAABBList();
+const housePuzzle = new HouseEscapePuzzle();
 let facilityDoorOpen = false;
 function setFacilityDoorOpen(open: boolean): void {
   facilityDoorOpen = open;
@@ -594,7 +607,21 @@ function setFacilityDoorOpen(open: boolean): void {
     dynamicColliders.add('facilityDoor', new THREE.Box3().setFromObject(facilityDoor));
   }
 }
+function setExitDoorOpen(open: boolean): void {
+  exitDoor.visible = !open;
+  exitDoorBar.visible = !open;
+  dynamicColliders.remove('exitDoor');
+  if (!open) {
+    dynamicColliders.add('exitDoor', new THREE.Box3().setFromObject(exitDoor));
+  }
+}
 setFacilityDoorOpen(false);
+if (unlockExit) {
+  housePuzzle.forceUnlock();
+  props.exitKey.visible = false;
+  exitKeyLight.visible = false;
+}
+setExitDoorOpen(housePuzzle.exitUnlocked);
 const flashlight = new THREE.SpotLight(0xfff1d6, 95, 28, 0.48, 0.62, 1.25);
 flashlight.map = createFlashlightCookieTexture();
 const flashlightTarget = new THREE.Object3D();
@@ -1252,6 +1279,9 @@ const interactables: {
   readonly prompt: UiTextKey;
 }[] = [
   { id: 'note', mesh: things.note, prompt: 'note' },
+  { id: 'exitLog', mesh: props.exitLog, prompt: 'exitLog' },
+  { id: 'exitKey', mesh: props.exitKey, prompt: 'exitKey' },
+  { id: 'exitDoor', mesh: exitDoor, prompt: 'exitDoorLocked' },
   { id: 'genset', mesh: things.genset, prompt: 'genset' },
   { id: 'radio', mesh: things.radio, prompt: 'radio' },
   { id: 'cassette', mesh: props.cassette, prompt: 'cassette' },
@@ -1347,6 +1377,9 @@ function persistSnapshot(slot: 'main' | 'autosave' = 'main'): Promise<void> {
       radioSignalSent: slice.won,
       batteryPickupPlaced,
       facilityDoorOpen,
+      houseClueRead: housePuzzle.clueRead,
+      houseHasKey: housePuzzle.hasKey,
+      houseExitUnlocked: housePuzzle.exitUnlocked,
       ending: currentEnding ?? '',
       worldLayoutVersion: WORLD_LAYOUT_VERSION,
       ...mapDiscovery.toWorldState(),
@@ -1451,6 +1484,14 @@ function applySave(save: NonNullable<Awaited<ReturnType<SaveGameManager['load']>
   slice.frequency = typeof save.worldState.frequency === 'number' ? save.worldState.frequency : 88;
   slice.won = save.worldState.radioSignalSent === true;
   setFacilityDoorOpen(save.worldState.facilityDoorOpen === true);
+  housePuzzle.restore({
+    clueRead: save.worldState.houseClueRead === true || discoveredClues.includes('house-exit-log'),
+    hasKey: save.worldState.houseHasKey === true,
+    exitUnlocked: save.worldState.houseExitUnlocked === true || unlockExit,
+  });
+  setExitDoorOpen(housePuzzle.exitUnlocked);
+  props.exitKey.visible = !housePuzzle.hasKey && !housePuzzle.exitUnlocked;
+  exitKeyLight.visible = props.exitKey.visible;
   batteryPickupPlaced = save.worldState.batteryPickupPlaced !== false;
   things.note.visible = !inventory.has('station-note');
   props.cassette.visible = !inventory.has('tangled-cassette');
@@ -1564,10 +1605,17 @@ function renderInventory(): void {
 }
 
 function renderJournal(): void {
-  el('journalObjective').textContent = objectives.current ? objectiveText[objectives.current] : t.won;
+  el('journalObjective').textContent = !housePuzzle.exitUnlocked
+    ? (!housePuzzle.clueRead && !housePuzzle.hasKey
+        ? t.objectiveExitClue
+        : !housePuzzle.hasKey
+          ? t.objectiveExitKey
+          : t.objectiveExitUnlock)
+    : objectives.current ? objectiveText[objectives.current] : t.won;
   const list = requiredElement<HTMLUListElement>('#journalClues');
   list.replaceChildren();
   const clueTexts: Readonly<Record<string, string>> = {
+    'house-exit-log': t.exitLogText,
     'village-report': t.clueReport,
     'echo-archive': t.clueArchive,
     'last-transmission': t.clueTransmission,
@@ -1590,6 +1638,41 @@ function recordCollectionObjective(): void {
 }
 
 function interactWith(id: string): void {
+  if (id === 'exitLog') {
+    housePuzzle.readClue();
+    revealClue('house-exit-log', t.exitLogText);
+    return;
+  }
+  if (id === 'exitKey' && !housePuzzle.hasKey) {
+    housePuzzle.takeKey();
+    props.exitKey.visible = false;
+    exitKeyLight.visible = false;
+    audio.playTone(760, 'player', 0.09, 0.045);
+    showMessage(t.exitKeyFound, 6);
+    void persistSnapshot('autosave').catch((error: unknown) => {
+      showMessage(`Save error: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    return;
+  }
+  if (id === 'exitDoor') {
+    if (!housePuzzle.exitUnlocked) {
+      if (!housePuzzle.tryUnlock()) {
+        audio.playTone(135, 'player', 0.12, 0.04);
+        showMessage(housePuzzle.clueRead ? t.exitDoorNeedKey : t.exitDoorNeedClue, 6);
+        return;
+      }
+      setExitDoorOpen(true);
+      // Subtle latch click + low wood creak on unbolt.
+      audio.playTone(520, 'player', 0.08, 0.05);
+      audio.playTone(118, 'environment', 0.42, 0.06);
+      emit('door', 'player', exitDoor.position, 18);
+      showMessage(t.exitDoorOpened, 8);
+      void persistSnapshot('autosave').catch((error: unknown) => {
+        showMessage(`Save error: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }
+    return;
+  }
   if (id === 'facilityDoor') {
     if (!facilityDoorOpen) {
       if (!inventory.has('facility-key')) {
@@ -1746,7 +1829,7 @@ for (const entry of interactables) {
   interactionSystem.register({
     id: entry.id,
     position: entry.mesh.position,
-    radius: 1.8,
+    radius: entry.id === 'exitDoor' ? 2.8 : entry.id === 'exitLog' || entry.id === 'exitKey' ? 2.2 : 1.8,
     canInteract: () => entry.mesh.visible,
     interact: () => {
       interactWith(entry.id);
@@ -2285,6 +2368,9 @@ const loop = new GameLoop({
     const tuneProximity = Math.max(0, 1 - Math.abs(slice.frequency - TARGET_FREQUENCY) / 1.5);
     const deskPulse = !reducedMotion ? 0.92 + Math.sin(clock * 2.1) * 0.08 : 1;
     radioDeskLight.intensity = (5.8 + tuneProximity * 2.4) * deskPulse;
+    if (exitKeyLight.visible) {
+      exitKeyLight.intensity = reducedMotion ? 2.4 : 2.1 + Math.sin(clock * 3.2) * 0.65;
+    }
     if (radioGreenLed.material instanceof THREE.MeshStandardMaterial) {
       radioGreenLed.material.emissiveIntensity = 0.25 + tuneProximity * 0.95;
     }
@@ -2380,13 +2466,21 @@ const loop = new GameLoop({
     const id = near();
     el('prompt').textContent = !id ? '' : id.id === 'facilityDoor'
       ? inventory.has('facility-key') ? t.facilityDoor : t.facilityDoorLocked
-      : id.id === 'hideSpot' && player.state === 'HIDING' ? t.hideExit
-        : t[id.prompt];
+      : id.id === 'exitDoor'
+        ? housePuzzle.hasKey ? t.exitDoorOpen : t.exitDoorLocked
+        : id.id === 'hideSpot' && player.state === 'HIDING' ? t.hideExit
+          : t[id.prompt];
     el('msg').textContent = message;
     el('warning').textContent = visualDanger > 0.08 ? t.interference : '';
     el('warning').style.opacity = String(visualDanger);
     const objective = objectives.current;
-    const goal = objective ? objectiveText[objective] : t.won;
+    const goal = !housePuzzle.exitUnlocked
+      ? (!housePuzzle.clueRead && !housePuzzle.hasKey
+          ? t.objectiveExitClue
+          : !housePuzzle.hasKey
+            ? t.objectiveExitKey
+            : t.objectiveExitUnlock)
+      : objective ? objectiveText[objective] : t.won;
     const areaLabel = currentArea === 'radio-station' ? t.areaStation
       : currentArea === 'village' ? t.areaVillage
         : currentArea === 'forest' ? t.areaForest : t.areaFacility;
