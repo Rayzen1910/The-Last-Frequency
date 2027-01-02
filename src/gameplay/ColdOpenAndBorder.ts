@@ -118,13 +118,13 @@ export interface ColdOpenCallbacks {
   onComplete?: (skipped: boolean) => void;
 }
 
-const CAR_DURATION = 11.8; // Syncs first half of intro_protagonist_id.wav (24.17 s)
-const FOREST_WALK_DURATION = 12.6; // Completes intro_protagonist_id.wav smoothly
-const APPROACH_DURATION = 4.6; // Begins muffled cry_for_help_id.wav (8.91 s)
-const WALK_IN_DURATION = 4.8; // Lets cry_for_help_id.wav finish before jumpscare
+const CAR_DURATION = 12.1; // Syncs first half of intro_protagonist_id.wav (24.85 s)
+const FOREST_WALK_DURATION = 13.0; // Completes intro_protagonist_id.wav smoothly (25.1 s total)
+const APPROACH_DURATION = 5.4; // Begins muffled cry_for_help_id.wav (11.11 s)
+const WALK_IN_DURATION = 6.0; // Lets cry_for_help_id.wav finish before jumpscare (11.4 s total)
 const JUMPSCARE_DURATION = 0.68; // 0.5-0.8 s target
 const DRAG_DURATION = 4.1; // Low ground drag sway toward dark doorway threshold
-const WAKEUP_DURATION = 15.6; // Matches wakeup_id.wav (15.41 s)
+const WAKEUP_DURATION = 17.7; // Matches wakeup_id.wav (17.40 s)
 
 // Diorama-local choreography anchors matching IntroDiorama.ts
 const LURE_TREE_LOCAL: Vec3 = { x: 1.65, y: 0, z: -30.5 };
