@@ -46,8 +46,8 @@ export interface VolumetricShaftParams {
   readonly edgePower: number;
 }
 
-/** Upper opacity guard so the additive shaft never glares or triggers harsh bloom. */
-export const MAX_SHAFT_OPACITY = 0.12;
+/** Upper opacity guard so the additive shaft stays wispy and never obstructs vision. */
+export const MAX_SHAFT_OPACITY = 0.075;
 
 export const FLASHLIGHT_BEAM_DIMENSIONS = Object.freeze({
   mountOffsetZ: -0.26,
@@ -88,29 +88,29 @@ export const FLASHLIGHT_BEAM_QUALITY: Readonly<Record<RenderQualityPreset, Flash
  */
 export const AREA_BEAM_PROFILES: Readonly<Record<GameArea, AreaBeamProfile>> = Object.freeze({
   'radio-station': Object.freeze({
-    outerOpacity: 0.052,
-    coreOpacity: 0.036,
+    outerOpacity: 0.032,
+    coreOpacity: 0.02,
     beamColorHex: 0x9eb8b1,
     coreColorHex: 0xcfe0d8,
     mistDensity: 0.35,
   }),
   village: Object.freeze({
-    outerOpacity: 0.082,
-    coreOpacity: 0.05,
+    outerOpacity: 0.048,
+    coreOpacity: 0.028,
     beamColorHex: 0x90adb4,
     coreColorHex: 0xcadcd8,
     mistDensity: 0.85,
   }),
   forest: Object.freeze({
-    outerOpacity: 0.095,
-    coreOpacity: 0.055,
+    outerOpacity: 0.056,
+    coreOpacity: 0.032,
     beamColorHex: 0x89a8ad,
     coreColorHex: 0xc6dad4,
     mistDensity: 1.0,
   }),
   facility: Object.freeze({
-    outerOpacity: 0.058,
-    coreOpacity: 0.038,
+    outerOpacity: 0.036,
+    coreOpacity: 0.022,
     beamColorHex: 0x96b0ae,
     coreColorHex: 0xc9dcd7,
     mistDensity: 0.42,

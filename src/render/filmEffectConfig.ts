@@ -17,26 +17,26 @@ export interface ResolvedFilmEffect {
 }
 
 /** Upper guard so vignette frames the screen softly without hiding edges or text. */
-export const MAX_VIGNETTE_DARKNESS = 0.58;
-/** Upper guard so film grain feels like faint 2009 sensor texture, never heavy static. */
-export const MAX_FILM_GRAIN_OPACITY = 0.055;
+export const MAX_VIGNETTE_DARKNESS = 0.34;
+/** Upper guard so film grain feels like a whisper of sensor texture, never coarse static. */
+export const MAX_FILM_GRAIN_OPACITY = 0.018;
 
 export const FILM_EFFECT_PROFILES: Readonly<Record<RenderQualityPreset, FilmEffectProfile>> =
   Object.freeze({
     low: Object.freeze({
-      vignetteOffset: 0.42,
-      vignetteDarkness: 0.34,
-      grainOpacity: 0.02,
+      vignetteOffset: 0.5,
+      vignetteDarkness: 0.16,
+      grainOpacity: 0.006,
     }),
     medium: Object.freeze({
-      vignetteOffset: 0.38,
-      vignetteDarkness: 0.42,
-      grainOpacity: 0.032,
+      vignetteOffset: 0.48,
+      vignetteDarkness: 0.21,
+      grainOpacity: 0.01,
     }),
     high: Object.freeze({
-      vignetteOffset: 0.36,
-      vignetteDarkness: 0.46,
-      grainOpacity: 0.04,
+      vignetteOffset: 0.46,
+      vignetteDarkness: 0.24,
+      grainOpacity: 0.013,
     }),
   });
 
@@ -72,16 +72,16 @@ export function resolveFilmEffectSettings(
   const danger = clamp(visualDanger, 0, 1);
   const dangerScale = reducedMotion ? danger * 0.4 : danger;
 
-  const vignetteOffset = clamp(profile.vignetteOffset - dangerScale * 0.05, 0.28, 0.5);
+  const vignetteOffset = clamp(profile.vignetteOffset - dangerScale * 0.04, 0.36, 0.58);
   const vignetteDarkness = clamp(
-    profile.vignetteDarkness + dangerScale * 0.1,
+    profile.vignetteDarkness + dangerScale * 0.06,
     0,
     MAX_VIGNETTE_DARKNESS,
   );
 
   const baseGrain = reducedMotion ? profile.grainOpacity * 0.6 : profile.grainOpacity;
   const grainOpacity = clamp(
-    baseGrain + dangerScale * 0.012,
+    baseGrain + dangerScale * 0.004,
     0,
     MAX_FILM_GRAIN_OPACITY,
   );

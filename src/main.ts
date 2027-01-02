@@ -165,44 +165,47 @@ function box(
   return mesh;
 }
 
-box(20, 0.2, 32, 0, -0.1, 0, 0x77766b, true, 'tile');
-box(0.4, 3, 32, -10, 1.5, 0, 0x55584f, true, 'plaster');
-box(0.4, 3, 13, 10, 1.5, -9.5, 0x55584f, true, 'plaster');
-box(0.4, 3, 13, 10, 1.5, 9.5, 0x55584f, true, 'plaster');
-box(0.4, 0.65, 6, 10, 2.675, 0, 0x55584f, true, 'plaster');
-for (const z of [-16, 16]) box(20, 3, 0.4, 0, 1.5, z, 0x55584f, true, 'plaster');
-for (const x of [-6, 6]) box(8, 3, 0.4, x, 1.5, 8, 0x574b3a, true, 'plaster');
-box(3, 2.2, 1, -4, 1.1, 0, 0x3c3932, true, 'concrete');
-box(1, 2.2, 4, 4, 1.1, -5, 0x3c3932, true, 'concrete');
+box(20, 0.2, 32, 0, -0.1, 0, 0x9c9b8f, true, 'tile');
+box(0.4, 3, 32, -10, 1.5, 0, 0x8d9186, true, 'plaster');
+box(0.4, 3, 13, 10, 1.5, -9.5, 0x8d9186, true, 'plaster');
+box(0.4, 3, 13, 10, 1.5, 9.5, 0x8d9186, true, 'plaster');
+box(0.4, 0.65, 6, 10, 2.675, 0, 0x8d9186, true, 'plaster');
+for (const z of [-16, 16]) box(20, 3, 0.4, 0, 1.5, z, 0x8d9186, true, 'plaster');
+// Non-solid interior ceiling so neon tubes sit flush under a roof instead of floating in the sky.
+box(20.4, 0.14, 32.4, 0, 3.05, 0, 0x626660, false, 'concrete');
+for (const x of [-6, 6]) box(8, 3, 0.4, x, 1.5, 8, 0x8e7e68, true, 'plaster');
+box(3, 2.2, 1, -4, 1.1, 0, 0x787368, true, 'concrete');
+box(1, 2.2, 4, 4, 1.1, -5, 0x787368, true, 'concrete');
 
 {
   const centerX = 96;
-  box(26, 0.2, 32, centerX, -0.1, 0, 0x55584f, true, 'tile');
-  for (const z of [-16, 16]) box(26, 3, 0.4, centerX, 1.5, z, 0x41483e, true, 'plaster');
+  box(26, 0.2, 32, centerX, -0.1, 0, 0x888d82, true, 'tile');
+  for (const z of [-16, 16]) box(26, 3, 0.4, centerX, 1.5, z, 0x7d8578, true, 'plaster');
   for (const side of [-1, 1]) {
     const wallX = centerX + side * 13;
-    box(0.4, 3, 13, wallX, 1.5, -9.5, 0x41483e, true, 'plaster');
-    box(0.4, 3, 13, wallX, 1.5, 9.5, 0x41483e, true, 'plaster');
-    box(0.4, 0.65, 6, wallX, 2.675, 0, 0x41483e, true, 'plaster');
+    box(0.4, 3, 13, wallX, 1.5, -9.5, 0x7d8578, true, 'plaster');
+    box(0.4, 3, 13, wallX, 1.5, 9.5, 0x7d8578, true, 'plaster');
+    box(0.4, 0.65, 6, wallX, 2.675, 0, 0x7d8578, true, 'plaster');
   }
+  box(26.4, 0.14, 32.4, centerX, 3.05, 0, 0x5c635c, false, 'concrete');
 }
-const facilityDoor = box(2.2, 2.5, 0.12, 89, 1.25, -8, 0x303832, false, 'rust');
+const facilityDoor = box(2.2, 2.5, 0.12, 89, 1.25, -8, 0x6c776e, false, 'rust');
 for (const [x, z] of [[102, -7], [109, 7]] as const) {
-  box(2.2, 2.5, 0.12, x, 1.25, z, 0x303832, true, 'rust');
-  box(0.12, 2.8, 3, x + 1.1, 1.4, z, 0x272b27, true, 'concrete');
+  box(2.2, 2.5, 0.12, x, 1.25, z, 0x6c776e, true, 'rust');
+  box(0.12, 2.8, 3, x + 1.1, 1.4, z, 0x5d645d, true, 'concrete');
 }
-const hideSpot = box(1.2, 1.9, 0.75, -7, 0.95, 2, 0x574639, true, 'wood');
+const hideSpot = box(1.2, 1.9, 0.75, -7, 0.95, 2, 0x8a7462, true, 'wood');
 
 for (const x of [-9.72, 9.72]) {
-  box(0.12, 0.16, 31.2, x, 0.08, 0, 0x332e27, false, 'wood');
-  box(0.06, 0.05, 29, x * 0.998, 2.45, 0, 0x191d1b, false, 'rust');
+  box(0.12, 0.16, 31.2, x, 0.08, 0, 0x6a6155, false, 'wood');
+  box(0.06, 0.05, 29, x * 0.998, 2.45, 0, 0x4e5552, false, 'rust');
 }
 for (const z of [-15.72, 15.72]) {
-  box(19.3, 0.16, 0.12, 0, 0.08, z, 0x332e27, false, 'wood');
-  box(18, 0.05, 0.06, 0, 2.45, z * 0.998, 0x191d1b, false, 'rust');
+  box(19.3, 0.16, 0.12, 0, 0.08, z, 0x6a6155, false, 'wood');
+  box(18, 0.05, 0.06, 0, 2.45, z * 0.998, 0x4e5552, false, 'rust');
 }
-box(0.08, 0.08, 2.2, -8.8, 0.42, -4, 0x241d19, false, 'rust');
-box(1.7, 0.07, 0.07, -8, 1.2, -5.05, 0x241d19, false, 'rust');
+box(0.08, 0.08, 2.2, -8.8, 0.42, -4, 0x5e4f46, false, 'rust');
+box(1.7, 0.07, 0.07, -8, 1.2, -5.05, 0x5e4f46, false, 'rust');
 
 const things = {
   note: box(0.6, 0.08, 0.6, 3, 0.18, 12, 0xd4bd6a, false, 'wood'),
@@ -223,8 +226,9 @@ const props = {
   answer: box(0.5, 0.8, 0.2, 102, 0.4, 11, 0x49372b, false, 'rust'),
 };
 
-scene.add(new THREE.HemisphereLight(0x8090a8, 0x171815, 0.42));
-const moonlight = new THREE.DirectionalLight(0x78899b, 0.38);
+scene.add(new THREE.HemisphereLight(0x8fa4c2, 0x2c3035, 0.92));
+scene.add(new THREE.AmbientLight(0x4b5868, 0.36));
+const moonlight = new THREE.DirectionalLight(0x8ea4be, 0.58);
 moonlight.position.set(-5, 8, 7);
 moonlight.castShadow = true;
 moonlight.shadow.mapSize.set(512, 512);
@@ -236,31 +240,31 @@ moonlight.shadow.camera.top = 18;
 moonlight.shadow.camera.bottom = -18;
 scene.add(moonlight);
 
-const neon = new THREE.PointLight(0xb7d2ca, 7, 20, 2);
+const neon = new THREE.PointLight(0xb7d2ca, 12, 22, 1.8);
 const neonPosition = worldFromLegacy('radio-station', -1, -5);
-neon.position.set(neonPosition.x, 2.65, neonPosition.z);
-const lamp = new THREE.PointLight(0xc8a858, 8, 11, 2);
+neon.position.set(neonPosition.x, 2.68, neonPosition.z);
+const lamp = new THREE.PointLight(0xc8a858, 12, 13, 1.8);
 const lampPosition = worldFromLegacy('radio-station', 0, 12);
-lamp.position.set(lampPosition.x, 2.6, lampPosition.z);
-const distantNeon = new THREE.PointLight(0x9abdb5, 4, 16, 2);
+lamp.position.set(lampPosition.x, 2.68, lampPosition.z);
+const distantNeon = new THREE.PointLight(0x9abdb5, 10, 20, 1.8);
 const facilityLightPosition = worldFromLegacy('facility', 95, 0);
-distantNeon.position.set(facilityLightPosition.x, 2.6, facilityLightPosition.z);
+distantNeon.position.set(facilityLightPosition.x, 2.68, facilityLightPosition.z);
 scene.add(neon, lamp, distantNeon);
 
 const tubeColor = new THREE.Color(0x9abdb5);
 const neonTubeLegacyPositions = [[-1, -5], [-7.5, -10.6], [1, 3]] as const;
 for (const [x, z] of neonTubeLegacyPositions) {
-  const tube = box(1.4, 0.06, 0.12, x, 2.79, z, 0x9abdb5, false, 'concrete');
+  const tube = box(1.4, 0.06, 0.12, x, 2.94, z, 0x9abdb5, false, 'concrete');
   const tubeMaterial = tube.material;
   if (tubeMaterial instanceof THREE.MeshStandardMaterial) {
     tubeMaterial.emissive.copy(tubeColor);
-    tubeMaterial.emissiveIntensity = 0.55;
+    tubeMaterial.emissiveIntensity = 0.65;
   }
 }
 const sparkEmitters: SparkEmitterDef[] = [
   ...neonTubeLegacyPositions.map(([x, z]): SparkEmitterDef => {
     const pos = worldFromLegacy('radio-station', x, z);
-    return { kind: 'neon', x: pos.x, y: 2.72, z: pos.z };
+    return { kind: 'neon', x: pos.x, y: 2.86, z: pos.z };
   }),
   { kind: 'neon', x: distantNeon.position.x, y: distantNeon.position.y + 0.08, z: distantNeon.position.z },
   { kind: 'generator', x: things.genset.position.x, y: things.genset.position.y + 0.52, z: things.genset.position.z },
@@ -278,7 +282,7 @@ const gpuParticles = new GpuParticles(
   sparkEmitters,
   Math.min(devicePixelRatio, getQualityConfig('medium').pixelRatioCap),
 );
-const safeGlow = box(0.45, 0.08, 0.16, 0, 2.78, 12, 0xc8a858, false, 'wood');
+const safeGlow = box(0.45, 0.08, 0.16, 0, 2.93, 12, 0xc8a858, false, 'wood');
 if (safeGlow.material instanceof THREE.MeshStandardMaterial) {
   safeGlow.material.emissive.setHex(0xc8a858);
   safeGlow.material.emissiveIntensity = 0.48;
@@ -381,7 +385,7 @@ function setFacilityDoorOpen(open: boolean): void {
   }
 }
 setFacilityDoorOpen(false);
-const flashlight = new THREE.SpotLight(0xd6e0d7, 42, 18, 0.27, 0.52, 1.5);
+const flashlight = new THREE.SpotLight(0xfff1d6, 95, 28, 0.48, 0.62, 1.25);
 flashlight.map = createFlashlightCookieTexture();
 const flashlightTarget = new THREE.Object3D();
 flashlight.position.set(0, 0, -0.26);
@@ -1625,7 +1629,7 @@ const loop = new GameLoop({
     ghost.visible = slice.gensetOn;
     const reducedMotion = prefersReducedMotion.matches || reduceMotionSetting.checked;
     const flicker = !reducedMotion && Math.sin(clock * 5.2) > 0.985 ? 0.42 : 1;
-    neon.intensity = (slice.gensetOn ? 8 : 5) * flicker;
+    neon.intensity = (slice.gensetOn ? 14 : 9) * flicker;
     if (neon.intensity < 1) {
       neon.intensity = 1;
     }
@@ -1660,7 +1664,7 @@ const loop = new GameLoop({
       reducedMotion,
     });
     const lowBatteryCut = !reducedMotion && Math.sin(clock * 3.1) > 0.995 ? 0.38 : 1;
-    flashlight.intensity = 42 * lowBatteryCut;
+    flashlight.intensity = 95 * lowBatteryCut;
     beam.update({
       dt,
       area: currentArea,

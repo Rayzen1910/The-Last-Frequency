@@ -1,7 +1,6 @@
 import { BlendFunction, Effect } from 'postprocessing';
 import * as THREE from 'three';
 import {
-  clampExposure,
   getColorGradingConfig,
   hexToRgb01,
   type ColorGradingConfig,
@@ -69,7 +68,8 @@ export class HorrorColorGradingEffect extends Effect {
     super('HorrorColorGradingEffect', FRAGMENT_SHADER, {
       blendFunction: BlendFunction.NORMAL,
       uniforms: new Map<string, THREE.Uniform<unknown>>([
-        ['uExposure', new THREE.Uniform(clampExposure(config.exposure))],
+        // Exposure is handled by renderer.toneMappingExposure to avoid double multiplication.
+        ['uExposure', new THREE.Uniform(1.0)],
         ['uContrast', new THREE.Uniform(config.contrast)],
         ['uSaturation', new THREE.Uniform(config.saturation)],
         ['uShadowTint', new THREE.Uniform(toUniformColor(config.shadowTintHex))],
@@ -85,7 +85,8 @@ export class HorrorColorGradingEffect extends Effect {
 
   setConfig(config: ColorGradingConfig): void {
     this.maxDangerStrength = config.maxDangerStrength;
-    this.uniforms.get('uExposure')!.value = clampExposure(config.exposure);
+    // Keep shader exposure neutral; renderer.toneMappingExposure owns the active exposure value.
+    this.uniforms.get('uExposure')!.value = 1.0;
     this.uniforms.get('uContrast')!.value = config.contrast;
     this.uniforms.get('uSaturation')!.value = config.saturation;
     (this.uniforms.get('uShadowTint')!.value as THREE.Vector3).copy(

@@ -108,11 +108,11 @@ function createBuilding(building: WorldBuilding, pbr: WorldPBRPalette): THREE.Gr
   const wallThickness = 0.18;
   const doorWidth = 1.15;
   const wallMaterial = makePBRMaterial(building.wallColor, pbr.concrete);
-  const floorMaterial = makePBRMaterial(0x39352b, pbr.floor);
-  const trimMaterial = makePBRMaterial(0x392f25, pbr.wood);
+  const floorMaterial = makePBRMaterial(0x6e6859, pbr.floor);
+  const trimMaterial = makePBRMaterial(0x6e5f4f, pbr.wood);
   const roofMaterial = new THREE.MeshStandardMaterial({
-    color: building.kind === 'school' || building.kind === 'hall' ? 0x39362e : 0x3c3028,
-    roughness: 0.95,
+    color: building.kind === 'school' || building.kind === 'hall' ? 0x5c584e : 0x615044,
+    roughness: 0.92,
     side: THREE.DoubleSide,
   });
 
@@ -182,8 +182,8 @@ function createBuilding(building: WorldBuilding, pbr: WorldPBRPalette): THREE.Gr
 function createForest(scene: THREE.Scene, pbr: WorldPBRPalette, windSway?: WindSwayController): void {
   const trunkGeometry = new THREE.CylinderGeometry(0.13, 0.23, 2.1, 7);
   const crownGeometry = new THREE.IcosahedronGeometry(1, 0);
-  const trunkMaterial = makePBRMaterial(0x382d22, pbr.wood);
-  const crownMaterial = new THREE.MeshStandardMaterial({ color: 0x263b2b, roughness: 1, flatShading: true });
+  const trunkMaterial = makePBRMaterial(0x645342, pbr.wood);
+  const crownMaterial = new THREE.MeshStandardMaterial({ color: 0x3d5c45, roughness: 1, flatShading: true });
   windSway?.applyCanopySway(crownMaterial);
 
   for (const [index, point] of WORLD_VEGETATION.entries()) {
@@ -215,8 +215,8 @@ function createForest(scene: THREE.Scene, pbr: WorldPBRPalette, windSway?: WindS
   const tower = new THREE.Group();
   tower.name = 'forest-watchtower';
   tower.position.set(towerLocation.position.x, 0, towerLocation.position.z);
-  const towerWood = makePBRMaterial(0x554331, pbr.wood);
-  const towerMetal = makePBRMaterial(0x363a35, pbr.rust);
+  const towerWood = makePBRMaterial(0x7c664e, pbr.wood);
+  const towerMetal = makePBRMaterial(0x5f655d, pbr.rust);
   for (const x of [-1.25, 1.25]) {
     for (const z of [-1.25, 1.25]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5.2, 0.2), towerWood);

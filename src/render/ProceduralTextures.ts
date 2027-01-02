@@ -188,15 +188,15 @@ export function generateProceduralPBRData(
         const crackNoise = Math.abs(periodicFbm(u, v, 5, 3, seed + 601) - 0.5);
         const crackMask = crackNoise < 0.014 ? 1 - crackNoise / 0.014 : 0;
 
-        const baseShade = (surface === 'concrete' ? 0.62 : 0.7) + (baseNoise - 0.5) * 0.26;
+        const baseShade = (surface === 'concrete' ? 0.68 : 0.76) + (baseNoise - 0.5) * 0.22;
         let r = baseShade * 0.96;
         let g = baseShade * 0.98;
         let b = baseShade * 0.9;
 
-        // Dirty mold tint (dull dark green-brown)
-        r = lerp(r, 0.34, moldMask * 0.62);
-        g = lerp(g, 0.42, moldMask * 0.62);
-        b = lerp(b, 0.3, moldMask * 0.62);
+        // Dirty mold tint (dull muted olive-brown, readable in low light)
+        r = lerp(r, 0.42, moldMask * 0.55);
+        g = lerp(g, 0.5, moldMask * 0.55);
+        b = lerp(b, 0.38, moldMask * 0.55);
 
         // Darken pits and cracks
         const darken = 1 - pitMask * 0.22 - crackMask * 0.48;
@@ -229,20 +229,20 @@ export function generateProceduralPBRData(
         const rotPatch = periodicFbm(u, v, 3, 3, seed + 347);
         const rotMask = clamp01((rotPatch - 0.56) * 3.0);
 
-        const plankTint = 0.88 + (hash2D(plankIndex, 11, seed) - 0.5) * 0.18;
-        let r = (0.58 + grainWave * 0.14 + (fiber - 0.5) * 0.18) * plankTint;
-        let g = (0.48 + grainWave * 0.11 + (fiber - 0.5) * 0.14) * plankTint;
-        let b = (0.37 + grainWave * 0.08 + (fiber - 0.5) * 0.12) * plankTint;
+        const plankTint = 0.9 + (hash2D(plankIndex, 11, seed) - 0.5) * 0.16;
+        let r = (0.64 + grainWave * 0.13 + (fiber - 0.5) * 0.15) * plankTint;
+        let g = (0.54 + grainWave * 0.11 + (fiber - 0.5) * 0.12) * plankTint;
+        let b = (0.42 + grainWave * 0.08 + (fiber - 0.5) * 0.1) * plankTint;
 
-        // Damp rotting decay darkens and dulls wood
-        r = lerp(r, 0.28, rotMask * 0.65);
-        g = lerp(g, 0.26, rotMask * 0.65);
-        b = lerp(b, 0.2, rotMask * 0.65);
+        // Damp rotting decay darkens and dulls wood without crushing to black
+        r = lerp(r, 0.36, rotMask * 0.55);
+        g = lerp(g, 0.33, rotMask * 0.55);
+        b = lerp(b, 0.26, rotMask * 0.55);
 
         if (plankSeam > 0) {
-          r *= 0.38;
-          g *= 0.36;
-          b *= 0.34;
+          r *= 0.52;
+          g *= 0.5;
+          b *= 0.48;
         }
 
         height[idx] = grainWave * 0.35 + fiber * 0.35 - rotMask * 0.22 - plankSeam * 0.65;
@@ -269,7 +269,7 @@ export function generateProceduralPBRData(
 
         const grime = periodicFbm(u, v, 4, 4, seed + 89);
         const stain = periodicFbm(u, v, 2, 3, seed + 229);
-        const tileShade = 0.66 + (hash2D(ix, iy, seed) - 0.5) * 0.16;
+        const tileShade = 0.72 + (hash2D(ix, iy, seed) - 0.5) * 0.14;
 
         // More grime collected near grout lines
         const dirtMask = clamp01((grime * 0.6 + stain * 0.4 - 0.44) * 2.2 + (1 - bevel) * 0.45);
@@ -278,14 +278,14 @@ export function generateProceduralPBRData(
         let g = tileShade * 0.95;
         let b = tileShade * 0.86;
 
-        r = lerp(r, 0.32, dirtMask * 0.68);
-        g = lerp(g, 0.3, dirtMask * 0.68);
-        b = lerp(b, 0.24, dirtMask * 0.68);
+        r = lerp(r, 0.4, dirtMask * 0.58);
+        g = lerp(g, 0.38, dirtMask * 0.58);
+        b = lerp(b, 0.31, dirtMask * 0.58);
 
         if (groutMask > 0) {
-          r = 0.22 + grime * 0.08;
-          g = 0.22 + grime * 0.08;
-          b = 0.19 + grime * 0.07;
+          r = 0.34 + grime * 0.08;
+          g = 0.34 + grime * 0.08;
+          b = 0.3 + grime * 0.07;
         }
 
         height[idx] = groutMask > 0 ? -0.45 : bevel * 0.45 + grime * 0.18;
@@ -308,8 +308,8 @@ export function generateProceduralPBRData(
 
         const rustMask = clamp01((rustField * 0.68 + streak * 0.35 - 0.38) * 3.4);
 
-        // Exposed dark metal
-        const metalShade = 0.58 + (pits - 0.5) * 0.2;
+        // Exposed dark metal (kept above pure black so specular/normal detail reads)
+        const metalShade = 0.64 + (pits - 0.5) * 0.18;
         let r = metalShade * 0.9;
         let g = metalShade * 0.94;
         let b = metalShade * 0.92;

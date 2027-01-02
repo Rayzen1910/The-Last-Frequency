@@ -52,9 +52,9 @@ export function computeFlashlightCookiePixel(u: number, v: number): CookieRgb01 
       Math.sin(dx * 19.0 + dy * 17.0) * 0.016) *
       smoothstep(0.08, 0.45, r);
 
-  // Bright compact halogen hot-spot + smooth wide spill cone.
-  const hotSpot = Math.exp(-(r * r) * 9.5) * 0.52;
-  const spillFalloff = Math.pow(1 - smoothstep(0.0, 0.96, r), 1.75) * 0.68;
+  // Broad bright halogen hot-spot + smooth wide spill cone so the center and mid-beam stay legible.
+  const hotSpot = Math.exp(-(r * r) * 4.2) * 0.62;
+  const spillFalloff = Math.pow(1 - smoothstep(0.0, 0.98, r), 1.15) * 0.78;
 
   // Clean zeroed outer rim so the projection edge dissolves naturally.
   const rimMask = 1 - smoothstep(0.84, 0.97, r);

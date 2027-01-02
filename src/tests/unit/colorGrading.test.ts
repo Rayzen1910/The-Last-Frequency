@@ -15,8 +15,8 @@ describe('COLOR_GRADING_PRESETS', () => {
     for (const preset of presets) {
       const config = COLOR_GRADING_PRESETS[preset];
       expect(config.highlightTintHex).toBe(WARM_LAMP_ACCENT_HEX);
-      expect(config.exposure).toBeGreaterThan(0.9);
-      expect(config.exposure).toBeLessThan(1.25);
+      expect(config.exposure).toBeGreaterThanOrEqual(1.35);
+      expect(config.exposure).toBeLessThanOrEqual(1.65);
       expect(config.contrast).toBeGreaterThan(1.0);
       expect(config.contrast).toBeLessThan(1.2);
       expect(config.saturation).toBeGreaterThan(0.75);
