@@ -188,11 +188,11 @@ function configureGauntScene(model: THREE.Object3D): THREE.MeshStandardMaterial[
       if (!(mat instanceof THREE.MeshStandardMaterial) || seenMaterials.has(mat)) continue;
       seenMaterials.add(mat);
 
-      // Keep PSX-style textures sharp while preserving distance stability.
+      // Keep PSX-style textures sharp with mipmaps disabled.
       if (mat.map) {
         mat.map.magFilter = THREE.NearestFilter;
-        mat.map.minFilter = THREE.NearestMipmapNearestFilter;
-        mat.map.generateMipmaps = true;
+        mat.map.minFilter = THREE.NearestFilter;
+        mat.map.generateMipmaps = false;
         mat.map.colorSpace = THREE.SRGBColorSpace;
         mat.map.needsUpdate = true;
         // Map-driven subtle emissive preserves texture detail and silhouette readability in darkness.

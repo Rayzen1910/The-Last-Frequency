@@ -59,6 +59,7 @@ import { InteractionSystem } from './world/Interactable';
 import { MapDiscovery } from './world/MapDiscovery';
 import { DynamicAABBList } from './world/DynamicAABBList';
 import { createListenerModel } from './render/ListenerModel';
+import { loadExternalWorldAssets } from './render/WorldAssets';
 import { buildWorld } from './world/WorldBuilder';
 import {
   createProceduralPBRMaps,
@@ -127,6 +128,8 @@ const surfaces: Record<SurfaceType, SurfaceMaps> = {
 };
 const windSway = new WindSwayController('radio-station');
 const statics: THREE.Mesh[] = [...buildWorld(scene, windSway)];
+// Load external decorative 3D assets asynchronously so startup and static BVH stay responsive.
+loadExternalWorldAssets(scene);
 
 function box(
   w: number,

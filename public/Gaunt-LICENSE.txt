@@ -1,0 +1,11 @@
+LICENCE - PSX Nightmares by Oturan
+
+You may
+  - use these monsters in any number of free or commercial games, videos and other projects
+  - change them in any way you like
+
+You may not
+  - resell, share or give away the files themselves, changed or not, as assets or as part of an asset pack
+  - use them to train machine-learning models
+
+No credit needed, but it is always nice. Provided as is, without warranty.
