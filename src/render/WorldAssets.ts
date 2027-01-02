@@ -8,6 +8,7 @@ import {
   worldFromLocal,
   type WorldPoint,
 } from '../world/AreaLayout';
+import { getTerrainHeightAt } from '../world/WorldBuilder';
 
 export const TREES_DAE_URL = '/models/trees/Trees.dae';
 export const ABANDONED_HOUSE_URL = '/models/Abandoned_House.glb';
@@ -277,13 +278,14 @@ export function wrapNormalizedTreePrototype(
 export function extractTreePrototypes(daeScene: THREE.Object3D): THREE.Object3D[] {
   const prototypes: THREE.Object3D[] = [];
   daeScene.updateMatrixWorld(true);
-  const rootRotation = daeScene.rotation;
 
-  const collect = (node: THREE.Object3D): void => {
+  const collect = (node: THREE.Object3D, ancestorQuat: THREE.Quaternion): void => {
+    const nodeQuat = ancestorQuat.clone().multiply(node.quaternion);
     for (const child of node.children) {
       const lowerName = child.name.toLowerCase();
       if (lowerName.startsWith('tree')) {
-        const wrapper = wrapNormalizedTreePrototype(child, rootRotation);
+        const combinedRotation = new THREE.Euler().setFromQuaternion(nodeQuat);
+        const wrapper = wrapNormalizedTreePrototype(child, combinedRotation);
         const seen = new Set<THREE.Material>();
         wrapper.traverse((desc) => {
           if (!(desc instanceof THREE.Mesh)) return;
@@ -300,13 +302,14 @@ export function extractTreePrototypes(daeScene: THREE.Object3D): THREE.Object3D[
         });
         prototypes.push(wrapper);
       } else if (child.children.length > 0) {
-        collect(child);
+        collect(child, nodeQuat);
       }
     }
   };
 
-  collect(daeScene);
+  collect(daeScene, new THREE.Quaternion());
   if (prototypes.length === 0) {
+    const rootRotation = new THREE.Euler().setFromQuaternion(daeScene.quaternion);
     prototypes.push(wrapNormalizedTreePrototype(daeScene, rootRotation));
   }
   return prototypes;
@@ -368,11 +371,12 @@ export function loadExternalWorldAssets(
         tree.name = `exterior-tree-${index}`;
         tree.scale.setScalar(placement.targetHeight);
         tree.rotation.y = placement.rotationY;
-        tree.position.set(placement.x, TERRAIN_BASE_Y, placement.z);
+        const groundY = getTerrainHeightAt(placement.x, placement.z);
+        tree.position.set(placement.x, groundY, placement.z);
         tree.updateMatrixWorld(true);
         const placedBox = new THREE.Box3().setFromObject(tree);
         if (Number.isFinite(placedBox.min.y)) {
-          tree.position.y += TERRAIN_BASE_Y - placedBox.min.y;
+          tree.position.y += groundY - placedBox.min.y;
           tree.updateMatrixWorld(true);
         }
         treeGroup.add(tree);
@@ -395,10 +399,14 @@ export function loadExternalWorldAssets(
       const house = gltf.scene;
       house.name = 'landmark-abandoned-house';
       configureAbandonedHouse(house);
+      const houseGroundY = getTerrainHeightAt(
+        ABANDONED_HOUSE_PLACEMENT.x,
+        ABANDONED_HOUSE_PLACEMENT.z,
+      );
       normalizeObjectToGround(house, {
         targetHeight: ABANDONED_HOUSE_PLACEMENT.targetHeight,
         targetMaxSpan: 11,
-        groundY: TERRAIN_BASE_Y,
+        groundY: houseGroundY,
       });
 
       const pivot = new THREE.Group();

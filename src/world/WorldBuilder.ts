@@ -25,6 +25,15 @@ interface WorldPBRPalette {
   readonly wood: SurfaceMaps;
   readonly floor: SurfaceMaps;
   readonly rust: SurfaceMaps;
+  readonly roofTile: SurfaceMaps;
+  readonly roofMetal: SurfaceMaps;
+}
+
+export const TERRAIN_BASE_Y = -0.11;
+
+export function getTerrainHeightAt(x: number, z: number): number {
+  const variation = (Math.sin(x * 0.17) * Math.cos(z * 0.13) + Math.sin((x + z) * 0.07)) * 0.018;
+  return variation + TERRAIN_BASE_Y;
 }
 
 let cachedWorldPBR: WorldPBRPalette | null = null;
@@ -36,6 +45,8 @@ function getWorldPBRPalette(): WorldPBRPalette {
       wood: createProceduralPBRMaps('wood', { seed: 202 }),
       floor: createProceduralPBRMaps('tile', { seed: 303 }),
       rust: createProceduralPBRMaps('rust', { seed: 404 }),
+      roofTile: createProceduralPBRMaps('tile', { seed: 505, repeat: [1, 1] }),
+      roofMetal: createProceduralPBRMaps('rust', { seed: 606, repeat: [1, 1] }),
     };
   }
   return cachedWorldPBR;
@@ -107,14 +118,16 @@ function createBuilding(building: WorldBuilding, pbr: WorldPBRPalette): THREE.Gr
   const wallHeight = 2.45;
   const wallThickness = 0.18;
   const doorWidth = 1.15;
+  const doorHeight = wallHeight - 0.35;
   const wallMaterial = makePBRMaterial(building.wallColor, pbr.concrete);
   const floorMaterial = makePBRMaterial(0x6e6859, pbr.floor);
   const trimMaterial = makePBRMaterial(0x6e5f4f, pbr.wood);
-  const roofMaterial = new THREE.MeshStandardMaterial({
-    color: building.kind === 'school' || building.kind === 'hall' ? 0x5c584e : 0x615044,
-    roughness: 0.92,
-    side: THREE.DoubleSide,
-  });
+  const isTiledRoof = building.kind === 'school' || building.kind === 'hall';
+  const roofMaterial = makePBRMaterial(
+    isTiledRoof ? 0x5c584e : 0x615044,
+    isTiledRoof ? pbr.roofTile : pbr.roofMetal,
+  );
+  roofMaterial.side = THREE.DoubleSide;
 
   const addBox = (
     name: string,
@@ -155,19 +168,91 @@ function createBuilding(building: WorldBuilding, pbr: WorldPBRPalette): THREE.Gr
     );
   }
   addBox('door-lintel', doorWidth, 0.35, wallThickness, 0, wallHeight - 0.175, building.depth / 2, wallMaterial, true);
-  addBox('baseboard-front', building.width, 0.12, wallThickness + 0.02, 0, 0.12, building.depth / 2 + 0.01, trimMaterial, false);
+  for (const side of [-1, 1]) {
+    addBox(
+      `baseboard-front-${side}`,
+      frontWidth,
+      0.12,
+      wallThickness + 0.02,
+      side * (doorWidth + frontWidth) / 2,
+      0.12,
+      building.depth / 2 + 0.01,
+      trimMaterial,
+      false,
+    );
+    addBox(
+      `door-jamb-${side}`,
+      0.06,
+      doorHeight,
+      wallThickness + 0.04,
+      side * (doorWidth / 2 + 0.01),
+      doorHeight / 2,
+      building.depth / 2,
+      trimMaterial,
+      false,
+    );
+  }
+  addBox('ceiling', building.width + wallThickness, 0.12, building.depth + wallThickness, 0, wallHeight, 0, wallMaterial, false);
 
   const eaveHeight = wallHeight;
   const ridgeHeight = wallHeight + 0.68;
+  const overhangX = 0.18;
+  const overhangZ = 0.2;
+  const halfDepth = building.depth / 2;
+  const roofHalfDepth = halfDepth + overhangZ;
+  const gableHalfDepth = halfDepth + wallThickness / 2;
+  const gableEdgeY = ridgeHeight - (gableHalfDepth / roofHalfDepth) * (ridgeHeight - eaveHeight);
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-gableHalfDepth, eaveHeight - 0.02);
+  gableShape.lineTo(gableHalfDepth, eaveHeight - 0.02);
+  gableShape.lineTo(gableHalfDepth, gableEdgeY);
+  gableShape.lineTo(0, ridgeHeight);
+  gableShape.lineTo(-gableHalfDepth, gableEdgeY);
+  gableShape.closePath();
+  const gableGeometry = new THREE.ExtrudeGeometry(gableShape, {
+    depth: wallThickness,
+    bevelEnabled: false,
+  });
+  gableGeometry.rotateY(Math.PI / 2);
+  gableGeometry.translate(-wallThickness / 2, 0, 0);
+  const gableUv = gableGeometry.getAttribute('uv');
+  if (gableUv) {
+    for (let i = 0; i < gableUv.count; i += 1) {
+      gableUv.setXY(i, gableUv.getX(i) / 2.4, gableUv.getY(i) / 2.4);
+    }
+    gableUv.needsUpdate = true;
+  }
+  gableGeometry.computeVertexNormals();
+  for (const [side, label] of [[-1, 'west'], [1, 'east']] as const) {
+    const gable = new THREE.Mesh(gableGeometry, wallMaterial);
+    gable.name = `${building.id}-gable-${label}`;
+    gable.position.set(side * (building.width / 2), 0, 0);
+    gable.castShadow = true;
+    gable.receiveShadow = true;
+    group.add(gable);
+  }
+
   const roofGeometry = new THREE.BufferGeometry();
   roofGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
-    -building.width / 2 - 0.18, eaveHeight, -building.depth / 2 - 0.2,
-    building.width / 2 + 0.18, eaveHeight, -building.depth / 2 - 0.2,
-    -building.width / 2 - 0.18, ridgeHeight, 0,
-    building.width / 2 + 0.18, ridgeHeight, 0,
-    -building.width / 2 - 0.18, eaveHeight, building.depth / 2 + 0.2,
-    building.width / 2 + 0.18, eaveHeight, building.depth / 2 + 0.2,
+    -building.width / 2 - overhangX, eaveHeight, -roofHalfDepth,
+    building.width / 2 + overhangX, eaveHeight, -roofHalfDepth,
+    -building.width / 2 - overhangX, ridgeHeight, 0,
+    building.width / 2 + overhangX, ridgeHeight, 0,
+    -building.width / 2 - overhangX, eaveHeight, roofHalfDepth,
+    building.width / 2 + overhangX, eaveHeight, roofHalfDepth,
   ], 3));
+  const roofSpanX = building.width + overhangX * 2;
+  const slopeLength = Math.hypot(roofHalfDepth, ridgeHeight - eaveHeight);
+  const roofRepeatX = Math.max(1, roofSpanX / 2.2);
+  const roofRepeatZ = Math.max(1, slopeLength / 1.8);
+  roofGeometry.setAttribute('uv', new THREE.Float32BufferAttribute([
+    0, 0,
+    roofRepeatX, 0,
+    0, roofRepeatZ,
+    roofRepeatX, roofRepeatZ,
+    0, 0,
+    roofRepeatX, 0,
+  ], 2));
   roofGeometry.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]);
   roofGeometry.computeVertexNormals();
   const roof = new THREE.Mesh(roofGeometry, roofMaterial);
@@ -384,8 +469,7 @@ export function buildWorld(scene: THREE.Scene, windSway?: WindSwayController): r
   for (let index = 0; index < positions.count; index += 1) {
     const x = positions.getX(index) + (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2;
     const z = positions.getZ(index) + (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) / 2;
-    const variation = (Math.sin(x * 0.17) * Math.cos(z * 0.13) + Math.sin((x + z) * 0.07)) * 0.018;
-    positions.setY(index, variation - 0.11);
+    positions.setY(index, getTerrainHeightAt(x, z));
   }
   positions.needsUpdate = true;
   terrainGeometry.computeVertexNormals();
