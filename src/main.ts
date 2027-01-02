@@ -1354,9 +1354,61 @@ function revealClue(id: string, text: string): void {
   });
 }
 
+const chapterBanner = document.createElement('div');
+chapterBanner.setAttribute('aria-live', 'polite');
+chapterBanner.style.cssText = [
+  'position:fixed',
+  'top:18%',
+  'left:50%',
+  'transform:translateX(-50%)',
+  'padding:8px 18px',
+  'border:1px solid rgba(200,168,88,0.45)',
+  'background:rgba(11,13,12,0.82)',
+  'color:#e0d8bd',
+  'font:600 13px/1.4 "Courier Prime",Courier,monospace',
+  'letter-spacing:0.18em',
+  'text-transform:uppercase',
+  'pointer-events:none',
+  'opacity:0',
+  'transition:opacity 0.45s ease',
+  'z-index:20',
+].join(';');
+document.body.append(chapterBanner);
+const seenChapters = new Set<GameArea>();
+let chapterBannerTimer = 0;
+function showChapterBanner(area: GameArea): void {
+  if (seenChapters.has(area)) return;
+  seenChapters.add(area);
+  const label = area === 'radio-station' ? t.chapterLabelStation
+    : area === 'village' ? t.chapterLabelVillage
+      : area === 'forest' ? t.chapterLabelForest : t.chapterLabelFacility;
+  chapterBanner.textContent = label;
+  chapterBanner.style.opacity = '1';
+  chapterBannerTimer = 3.6;
+  const loreByArea: Partial<Record<GameArea, readonly [string, string]>> = {
+    'radio-station': ['tech-warning-2003', t.loreTechWarning],
+    village: ['rumah-07-diary', t.loreRumah07Diary],
+    forest: ['forest-mimic-log', t.loreForestMimicLog],
+    facility: ['facility-confession', t.loreFacilityConfession],
+  };
+  const lore = loreByArea[area];
+  if (lore && !discoveredClues.includes(lore[0])) {
+    discoveredClues = [...discoveredClues, lore[0]];
+  }
+}
+
+function hasEchoLoreNotes(): boolean {
+  return discoveredClues.includes('echo-archive')
+    || discoveredClues.includes('rumah-07-diary')
+    || discoveredClues.includes('facility-confession');
+}
+
 function finishGame(ending: EndingId): void {
   currentEnding = ending;
+  const endTitle = ending === 'escape' ? t.endingTitleEscape
+    : ending === 'truth' ? t.endingTitleTruth : t.endingTitleListener;
   const endText = ending === 'escape' ? t.endingEscape : ending === 'truth' ? t.endingTruth : t.endingListener;
+  el('endingTitle').textContent = endTitle;
   el('endingText').textContent = endText;
   const endingScreen = el('endingScreen');
   endingScreen.style.animation = prefersReducedMotion.matches || reduceMotionSetting.checked ? 'none' : '';
@@ -1509,6 +1561,10 @@ function renderJournal(): void {
     'village-report': t.clueReport,
     'echo-archive': t.clueArchive,
     'last-transmission': t.clueTransmission,
+    'tech-warning-2003': t.loreTechWarning,
+    'rumah-07-diary': t.loreRumah07Diary,
+    'forest-mimic-log': t.loreForestMimicLog,
+    'facility-confession': t.loreFacilityConfession,
   };
   for (const id of discoveredClues) {
     const clue = document.createElement('li');
@@ -1662,6 +1718,14 @@ function interactWith(id: string): void {
   if (id === 'escape' || id === 'truth' || id === 'answer') {
     if (!objectives.isComplete('decode-echo')) {
       showMessage(t.objectiveDecode);
+      return;
+    }
+    if (stats.stability <= 34) {
+      finishGame('listener');
+      return;
+    }
+    if (id === 'truth' && hasEchoLoreNotes()) {
+      finishGame('truth');
       return;
     }
     finishGame(id === 'escape' ? 'escape' : id === 'truth' ? 'truth' : 'listener');
@@ -1947,6 +2011,16 @@ const loop = new GameLoop({
       interact: false,
     }, view.yaw);
     currentArea = areaAt(player.position.x, player.position.z);
+    if (!seenChapters.has(currentArea)) {
+      showChapterBanner(currentArea);
+    }
+    if (chapterBannerTimer > 0) {
+      chapterBannerTimer -= dt;
+      if (chapterBannerTimer <= 0) {
+        chapterBannerTimer = 0;
+        chapterBanner.style.opacity = '0';
+      }
+    }
     const borderState = computeBorderState(player.position.x, player.position.z, WORLD_BOUNDS);
     if (borderState.nearBorder) {
       stats.frighten(dt * 3.2 * borderState.intensity);
