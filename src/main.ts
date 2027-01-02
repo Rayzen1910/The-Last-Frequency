@@ -3,6 +3,7 @@ import { BloomEffect, EffectComposer, EffectPass, RenderPass, VignetteEffect } f
 import { getQualityConfig, resolveRenderQuality } from './render/quality';
 import { NightHeightFog } from './render/NightHeightFog';
 import { GpuParticles } from './render/GpuParticles';
+import { VolumetricFlashlightBeam } from './render/VolumetricFlashlightBeam';
 import type { SparkEmitterDef } from './render/particleConfig';
 import type { SoundEvent } from './core/EventBus';
 import { GameLoop } from './core/GameLoop';
@@ -272,20 +273,8 @@ flashlightTarget.position.set(0, 0, -8);
 hands.flashlightMount.add(flashlight, flashlightTarget);
 flashlight.target = flashlightTarget;
 flashlight.visible = false;
-const beamMaterial = new THREE.MeshBasicMaterial({
-  color: 0x91aaa5,
-  transparent: true,
-  opacity: 0.035,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-  blending: THREE.AdditiveBlending,
-  fog: false,
-});
-const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 0.12, 12, 24, 1, true), beamMaterial);
-beam.rotation.x = -Math.PI / 2;
-beam.position.set(0, 0, -6);
-beam.visible = false;
-hands.flashlightMount.add(beam);
+const beam = new VolumetricFlashlightBeam('radio-station', 'medium');
+hands.flashlightMount.add(beam.group);
 
 const initialSpawn = areaSpawn('radio-station');
 const player = new PlayerController({
@@ -431,6 +420,7 @@ function applyGraphicsPreset(value: unknown): void {
   bloom.intensity = config.bloomIntensity;
   nightFog.setQualityScale(config.fogDensityScale);
   gpuParticles.setQuality(preset, Math.min(devicePixelRatio, config.pixelRatioCap));
+  beam.setQuality(preset);
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
   graphicsPreset.value = preset;
@@ -888,7 +878,7 @@ async function beginGame(continueSaved: boolean): Promise<void> {
   document.body.dataset.playing = 'true';
   hands.setVisible(true);
   flashlight.visible = true;
-  beam.visible = true;
+  beam.setVisible(true);
   hands.setFlashlightEnabled(true);
   el('mainMenu').hidden = true;
   showMessage(t.start, 8);
@@ -995,13 +985,13 @@ function interactWith(id: string): void {
       player.setState('IDLE');
       hands.setVisible(true);
       flashlight.visible = flashlightBeforeHide;
-      beam.visible = flashlight.visible;
+      beam.setVisible(flashlight.visible);
       hands.setFlashlightEnabled(flashlight.visible);
       showMessage(t.hideExited);
     } else if (player.setState('HIDING')) {
       flashlightBeforeHide = flashlight.visible;
       flashlight.visible = false;
-      beam.visible = false;
+      beam.setVisible(false);
       hands.setFlashlightEnabled(false);
       hands.setVisible(false);
       showMessage(t.hideEntered);
@@ -1235,7 +1225,7 @@ addEventListener('keydown', (event) => {
   if (event.code === 'KeyF' && !event.repeat) {
     if (player.state === 'HIDING') return;
     flashlight.visible = !flashlight.visible;
-    beam.visible = flashlight.visible;
+    beam.setVisible(flashlight.visible);
     hands.setFlashlightEnabled(flashlight.visible);
     hands.playAction('toggle');
     return;
@@ -1497,7 +1487,15 @@ const loop = new GameLoop({
     });
     const lowBatteryCut = !reducedMotion && Math.sin(clock * 3.1) > 0.995 ? 0.38 : 1;
     flashlight.intensity = 42 * lowBatteryCut;
-    beamMaterial.opacity = lowBatteryCut < 1 ? 0.012 : 0.035;
+    beam.update({
+      dt,
+      area: currentArea,
+      flashlightOn: flashlight.visible,
+      intensityFactor: lowBatteryCut,
+      visualDanger,
+      clock,
+      reducedMotion,
+    });
     if (flashlight.visible) {
       flashlight.getWorldPosition(flashlightWorldPos);
       flashlightTarget.getWorldPosition(flashlightWorldTarget);
